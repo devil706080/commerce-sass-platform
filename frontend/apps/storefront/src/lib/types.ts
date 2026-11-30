@@ -17,9 +17,11 @@ export type CatalogueCategory = {
 export type TenantBrand = {
   name: string;
   shortName: string;
-  locationLabel: string;
-  supportLine: string;
+  hostname: string;
+  themeKey: string;
+  logoMediaId: string | null;
   primary: string;
   primaryDark: string;
   accent: string;
+  surface: string;
 };

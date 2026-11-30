@@ -30,7 +30,18 @@ class LocalTenantAdminContext(BaseModel):
     palette: dict[str, str]
     tenant_status: Literal["ACTIVE"]
     domain_status: Literal["VERIFIED"]
-    notice: str = "Local branding context only; it is not an authorization or database-routing authority."
+    notice: str = (
+        "Local branding context only; it is not an authorization or database-routing authority."
+    )
+
+
+class PublicStorefrontContext(BaseModel):
+    hostname: str
+    display_name: str
+    fallback_initials: str
+    theme_key: str
+    palette: dict[str, str]
+    logo_media_id: UUID | None
 
 
 router = APIRouter()
@@ -39,6 +50,37 @@ router = APIRouter()
 def _hostname(request: Request) -> str:
     forwarded = request.headers.get("x-forwarded-host", "").split(",", 1)[0].strip()
     return forwarded.split(":", 1)[0].lower() if forwarded else (request.url.hostname or "")
+
+
+@router.get(
+    "/_public/storefront-context",
+    response_model=PublicStorefrontContext,
+    include_in_schema=False,
+)
+def public_storefront_context(
+    request: Request,
+    session: Annotated[Session, Depends(get_session)],
+) -> PublicStorefrontContext:
+    tenant = (
+        session.execute(
+            text(
+                "SELECT d.hostname, b.display_name, b.fallback_initials, b.theme_key, "
+                "b.logo_media_id FROM tenant_domains d "
+                "JOIN tenants t ON t.id = d.tenant_id "
+                "JOIN tenant_branding b ON b.tenant_id = t.id "
+                "WHERE d.hostname = :hostname AND d.purpose = 'STOREFRONT' "
+                "AND d.verification_status = 'VERIFIED' AND t.status = 'ACTIVE'"
+            ),
+            {"hostname": _hostname(request)},
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if tenant is None:
+        raise HTTPException(status_code=404, detail="Active storefront domain not found")
+    context = dict(tenant)
+    context["palette"] = dict(THEMES[context["theme_key"]])
+    return PublicStorefrontContext(**context)
 
 
 @router.get("/_local/tenant", response_model=LocalPreview, include_in_schema=False)

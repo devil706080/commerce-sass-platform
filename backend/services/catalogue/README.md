@@ -7,6 +7,7 @@
 - Tenant-admin JWT routes manage products, categories, image metadata, variants and current catalogue price rules.
 - Swagger/OpenAPI declares HTTP Bearer JWT authentication, so local staff can use the **Authorize** control with a valid Keycloak access token.
 - Public storefront routes expose only published products, qualifying categories and image metadata for published products.
+- Public storefront routes require a short-lived, signed `catalogue-api` tenant context with `channel=storefront`. The trusted Storefront server obtains that context from the Control Plane using the verified request hostname; browsers cannot select a tenant database with a tenant ID, hostname header or query parameter.
 - Image records hold only externally hosted `http`/`https` URLs, alt text and ordering. Upload, malware scanning, transformations and object storage are **not** implemented here; those belong to the future Media service.
 - Catalogue price rules are the current local catalogue capability. Checkout pricing must later be calculated by the dedicated Pricing service; a browser must never calculate the final charge.
 
@@ -47,6 +48,7 @@ catalogue/
 - Do not query another service's database or import its domain/ORM/repository code.
 - Use versioned HTTP APIs or versioned events for cross-service communication.
 - Enforce trusted tenant context, authorization, idempotency and safe logs.
+- Admin and Storefront contexts are deliberately non-interchangeable. Admin routes accept only `channel=tenant_admin`; public read routes accept only `channel=storefront`. Each valid context creates request-local Catalogue database settings from the signed database, schema, runtime-role and secret-reference claims.
 - Add service-specific unit, integration, contract, security and tenant-isolation tests.
 - Do not scaffold or implement until its phase/task is explicitly approved.
 

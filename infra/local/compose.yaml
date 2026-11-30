@@ -114,14 +114,14 @@ services:
       context: ../../frontend
       dockerfile: apps/platform-console/Dockerfile
       args:
-        NEXT_PUBLIC_KEYCLOAK_URL: http://localhost:8080
-        NEXT_PUBLIC_KEYCLOAK_REALM: platform-local
-        NEXT_PUBLIC_KEYCLOAK_CLIENT_ID: platform-console
+        NEXT_PUBLIC_KEYCLOAK_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}
+        NEXT_PUBLIC_KEYCLOAK_REALM: ${KEYCLOAK_REALM:-platform-local}
+        NEXT_PUBLIC_KEYCLOAK_CLIENT_ID: ${KEYCLOAK_PLATFORM_CLIENT_ID:-platform-console}
         NEXT_PUBLIC_CONTROL_API_URL: http://localhost:8000
     environment:
-      NEXT_PUBLIC_KEYCLOAK_URL: http://localhost:8080
-      NEXT_PUBLIC_KEYCLOAK_REALM: platform-local
-      NEXT_PUBLIC_KEYCLOAK_CLIENT_ID: platform-console
+      NEXT_PUBLIC_KEYCLOAK_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}
+      NEXT_PUBLIC_KEYCLOAK_REALM: ${KEYCLOAK_REALM:-platform-local}
+      NEXT_PUBLIC_KEYCLOAK_CLIENT_ID: ${KEYCLOAK_PLATFORM_CLIENT_ID:-platform-console}
       NEXT_PUBLIC_CONTROL_API_URL: http://localhost:8000
     ports:
       - "127.0.0.1:3000:3000"
@@ -139,9 +139,9 @@ services:
       IDENTITY_DB_HOST: postgres
       IDENTITY_DB_PORT: 5432
       IDENTITY_SCHEMA: identity
-      IDENTITY_OIDC_ISSUER: http://localhost:8080/realms/platform-local
+      IDENTITY_OIDC_ISSUER: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}/realms/${KEYCLOAK_REALM:-platform-local}
       IDENTITY_OIDC_AUDIENCE: identity-api
-      IDENTITY_OIDC_JWKS_URL: http://keycloak:8080/realms/platform-local/protocol/openid-connect/certs
+      IDENTITY_OIDC_JWKS_URL: http://keycloak:8080/realms/${KEYCLOAK_REALM:-platform-local}/protocol/openid-connect/certs
       IDENTITY_CORS_ORIGINS: ${IDENTITY_CORS_ORIGINS:-[]}
       TENANT_CONTEXT_SIGNING_SECRET: ${TENANT_CONTEXT_SIGNING_SECRET:?Run scripts/bootstrap_identity.py first}
       PROVISIONED_SECRETS_DIR: /var/lib/platform-secrets
@@ -167,15 +167,19 @@ services:
     command: ["python", "-m", "identity_access.infrastructure.keycloak_sync"]
     environment:
       KEYCLOAK_INTERNAL_URL: http://keycloak:8080
-      KEYCLOAK_REALM: platform-local
-      KEYCLOAK_TENANT_ADMIN_CLIENT_ID: tenant-admin
-      KEYCLOAK_TENANT_ADMIN_AUDIENCES: identity-api,catalogue-api,media-api,inventory-api
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM:-platform-local}
+      KEYCLOAK_TENANT_ADMIN_CLIENT_ID: ${KEYCLOAK_TENANT_ADMIN_CLIENT_ID:-tenant-admin}
+      KEYCLOAK_TENANT_ADMIN_AUDIENCES: ${KEYCLOAK_TENANT_ADMIN_AUDIENCES:-identity-api,catalogue-api,media-api,inventory-api}
+      KEYCLOAK_STOREFRONT_CLIENT_ID: ${KEYCLOAK_STOREFRONT_CLIENT_ID:-storefront}
+      KEYCLOAK_STOREFRONT_AUDIENCES: ${KEYCLOAK_STOREFRONT_AUDIENCES:-identity-api,cart-api}
       KEYCLOAK_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:?Run scripts/bootstrap_identity.py first}
       KEYCLOAK_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:?Run scripts/bootstrap_identity.py first}
       CONTROL_PLANE_INTERNAL_URL: http://platform-control:8000
       TENANT_CONTEXT_BROKER_TOKEN: ${TENANT_CONTEXT_BROKER_TOKEN:?Run scripts/bootstrap_identity.py first}
       TENANT_ADMIN_ORIGIN_TEMPLATE: ${TENANT_ADMIN_ORIGIN_TEMPLATE:?Run scripts/bootstrap_identity.py first}
       TENANT_ADMIN_BOOTSTRAP_ORIGINS: ${TENANT_ADMIN_BOOTSTRAP_ORIGINS:-http://localhost:3001}
+      STOREFRONT_ORIGIN_TEMPLATE: ${STOREFRONT_ORIGIN_TEMPLATE:-http://{hostname}:3002}
+      STOREFRONT_BOOTSTRAP_ORIGINS: ${STOREFRONT_BOOTSTRAP_ORIGINS:-http://localhost:3002}
       KEYCLOAK_SYNC_INTERVAL_SECONDS: ${KEYCLOAK_SYNC_INTERVAL_SECONDS:-15}
     depends_on:
       - keycloak
@@ -201,9 +205,9 @@ services:
       IDENTITY_DB_HOST: postgres
       IDENTITY_DB_PORT: 5432
       IDENTITY_SCHEMA: identity
-      IDENTITY_OIDC_ISSUER: http://localhost:8080/realms/platform-local
+      IDENTITY_OIDC_ISSUER: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}/realms/${KEYCLOAK_REALM:-platform-local}
       IDENTITY_OIDC_AUDIENCE: identity-api
-      IDENTITY_OIDC_JWKS_URL: http://keycloak:8080/realms/platform-local/protocol/openid-connect/certs
+      IDENTITY_OIDC_JWKS_URL: http://keycloak:8080/realms/${KEYCLOAK_REALM:-platform-local}/protocol/openid-connect/certs
     volumes:
       - identity_secrets:/var/lib/identity-secrets:ro
     depends_on:
@@ -246,9 +250,9 @@ services:
       context: ../../frontend
       dockerfile: apps/tenant-admin/Dockerfile
       args:
-        NEXT_PUBLIC_KEYCLOAK_URL: http://localhost:8080
-        NEXT_PUBLIC_KEYCLOAK_REALM: platform-local
-        NEXT_PUBLIC_KEYCLOAK_CLIENT_ID: tenant-admin
+        NEXT_PUBLIC_KEYCLOAK_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}
+        NEXT_PUBLIC_KEYCLOAK_REALM: ${KEYCLOAK_REALM:-platform-local}
+        NEXT_PUBLIC_KEYCLOAK_CLIENT_ID: ${KEYCLOAK_TENANT_ADMIN_CLIENT_ID:-tenant-admin}
     environment:
       CONTROL_PLANE_INTERNAL_URL: http://platform-control:8000
       IDENTITY_API_INTERNAL_URL: http://identity-access:8030
@@ -256,9 +260,9 @@ services:
       INVENTORY_API_INTERNAL_URL: http://inventory:8040
       MEDIA_API_INTERNAL_URL: http://media:8020
       TENANT_CONTEXT_BROKER_TOKEN: ${TENANT_CONTEXT_BROKER_TOKEN:?Run scripts/bootstrap_identity.py first}
-      NEXT_PUBLIC_KEYCLOAK_URL: http://localhost:8080
-      NEXT_PUBLIC_KEYCLOAK_REALM: platform-local
-      NEXT_PUBLIC_KEYCLOAK_CLIENT_ID: tenant-admin
+      NEXT_PUBLIC_KEYCLOAK_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}
+      NEXT_PUBLIC_KEYCLOAK_REALM: ${KEYCLOAK_REALM:-platform-local}
+      NEXT_PUBLIC_KEYCLOAK_CLIENT_ID: ${KEYCLOAK_TENANT_ADMIN_CLIENT_ID:-tenant-admin}
     ports:
       - "127.0.0.1:3001:3001"
     depends_on:
@@ -305,15 +309,17 @@ services:
       context: ../../frontend
       dockerfile: apps/storefront/Dockerfile
       args:
-        NEXT_PUBLIC_KEYCLOAK_URL: http://localhost:8080
-        NEXT_PUBLIC_KEYCLOAK_REALM: platform-local
-        NEXT_PUBLIC_KEYCLOAK_CLIENT_ID: storefront
+        NEXT_PUBLIC_KEYCLOAK_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}
+        NEXT_PUBLIC_KEYCLOAK_REALM: ${KEYCLOAK_REALM:-platform-local}
+        NEXT_PUBLIC_KEYCLOAK_CLIENT_ID: ${KEYCLOAK_STOREFRONT_CLIENT_ID:-storefront}
     environment:
       CATALOGUE_API_INTERNAL_URL: http://catalogue:8010
       CONTROL_PLANE_INTERNAL_URL: http://platform-control:8000
-      NEXT_PUBLIC_KEYCLOAK_URL: http://localhost:8080
-      NEXT_PUBLIC_KEYCLOAK_REALM: platform-local
-      NEXT_PUBLIC_KEYCLOAK_CLIENT_ID: storefront
+      TENANT_CONTEXT_BROKER_TOKEN: ${TENANT_CONTEXT_BROKER_TOKEN:?Run scripts/bootstrap_identity.py first}
+      STOREFRONT_TRUST_PROXY_HEADERS: ${STOREFRONT_TRUST_PROXY_HEADERS:-false}
+      NEXT_PUBLIC_KEYCLOAK_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}
+      NEXT_PUBLIC_KEYCLOAK_REALM: ${KEYCLOAK_REALM:-platform-local}
+      NEXT_PUBLIC_KEYCLOAK_CLIENT_ID: ${KEYCLOAK_STOREFRONT_CLIENT_ID:-storefront}
     ports:
       - "127.0.0.1:3002:3002"
     depends_on:

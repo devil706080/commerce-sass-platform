@@ -22,7 +22,19 @@ def main() -> int:
         "LOCAL_OPERATOR_PASSWORD": secrets.token_urlsafe(24),
         "TENANT_CONTEXT_BROKER_TOKEN": secrets.token_urlsafe(48),
         "TENANT_CONTEXT_SIGNING_SECRET": secrets.token_urlsafe(64),
+        "KEYCLOAK_PUBLIC_URL": "http://localhost:8080",
+        "KEYCLOAK_REALM": "platform-local",
+        "KEYCLOAK_PLATFORM_CLIENT_ID": "platform-console",
+        "KEYCLOAK_TENANT_ADMIN_CLIENT_ID": "tenant-admin",
+        "KEYCLOAK_TENANT_ADMIN_AUDIENCES": (
+            "identity-api,catalogue-api,media-api,inventory-api"
+        ),
+        "KEYCLOAK_STOREFRONT_CLIENT_ID": "storefront",
+        "KEYCLOAK_STOREFRONT_AUDIENCES": "identity-api,cart-api",
         "TENANT_ADMIN_ORIGIN_TEMPLATE": "http://{hostname}:3001",
+        "TENANT_ADMIN_BOOTSTRAP_ORIGINS": "http://localhost:3001",
+        "STOREFRONT_ORIGIN_TEMPLATE": "http://{hostname}:3002",
+        "STOREFRONT_BOOTSTRAP_ORIGINS": "http://localhost:3002",
     }
     missing = [(key, value) for key, value in values.items() if key not in keys]
     if not missing:

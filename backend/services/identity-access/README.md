@@ -1,7 +1,8 @@
 # Identity & Access
 
-**Status:** Dynamic tenant staff identity boundary implemented. Container/runtime verification is
-required after rebuilding the local stack.
+**Status:** Dynamic tenant staff identity boundary and verified-domain Keycloak client
+synchronization implemented. Container/runtime verification is required after rebuilding the
+local stack.
 
 ## Implemented scope
 
@@ -50,9 +51,17 @@ IDENTITY_OIDC_AUDIENCE
 IDENTITY_OIDC_JWKS_URL
 ```
 
-The local Keycloak synchronizer reads active verified admin hostnames from the protected Control
-Plane endpoint and registers exact redirect origins; it also removes the obsolete hardcoded
-`tenant_id` mapper. No tenant hostname or ID is committed to the realm configuration.
+The local Keycloak synchronizer reads active verified Tenant Admin and Storefront hostnames from
+protected Control Plane endpoints. It updates the independently configured `tenant-admin` and
+`storefront` clients with exact redirect origins and removes the obsolete hardcoded `tenant_id`
+mapper. Client IDs, audiences, ports and origin templates are deployment configuration; no tenant
+hostname or ID is committed to Identity code or the realm configuration.
+
+The Storefront client receives only its configured API audiences. Local defaults include
+`identity-api` and `cart-api`; production must review this list and use HTTPS origin templates.
+Unknown, unverified and inactive tenant domains never enter the Keycloak allowlist. A malformed or
+unavailable Control Plane response fails closed and leaves the last valid Keycloak configuration
+in place.
 
 ```powershell
 docker compose --env-file .env -f .\infra\local\compose.yaml --profile identity --profile platform-control --profile identity-access up -d --build keycloak platform-control identity-access identity-config-sync

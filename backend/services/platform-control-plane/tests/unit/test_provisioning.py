@@ -20,6 +20,7 @@ def test_database_identity_is_opaque_stable_and_service_scoped() -> None:
     catalogue = database_identity(tenant_id, "catalogue_fixture")
     inventory = database_identity(tenant_id, "inventory_fixture")
     identity = database_identity(tenant_id, "identity_access")
+    cart = database_identity(tenant_id, "cart")
 
     assert catalogue == database_identity(tenant_id, "catalogue_fixture")
     assert catalogue.database_name == inventory.database_name
@@ -28,6 +29,8 @@ def test_database_identity_is_opaque_stable_and_service_scoped() -> None:
     assert identity.database_name == catalogue.database_name
     assert identity.runtime_role.endswith("_identity_rt")
     assert identity.migrator_role.endswith("_identity_mg")
+    assert cart.schema_name == "cart"
+    assert cart.database_name == catalogue.database_name
     assert "lifemac" not in catalogue.database_name
     assert max(map(len, catalogue.__dict__.values())) <= 63
 
@@ -42,6 +45,12 @@ def test_identity_access_is_a_supported_provisioning_contract() -> None:
     assert request.service_key == "identity_access"
     with pytest.raises(ValidationError):
         ProvisioningRequest(service_key="identity-admin")  # type: ignore[arg-type]
+
+
+def test_cart_is_a_supported_service_owned_migration_contract() -> None:
+    request = ProvisioningRequest(service_key="cart")
+    assert request.service_key == "cart"
+    assert "cart" not in OWNED_SERVICE_KEYS
 
 
 def test_tenant_service_migration_runner_covers_every_provisioned_schema() -> None:

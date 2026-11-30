@@ -30,6 +30,28 @@ tenants return 404. A browser Host header is still not authorization and must ne
 tenant database by itself. This preview route is disabled in production; production will require
 trusted ingress plus a DNS ownership verification adapter.
 
+### Storefront branding and routing contract
+
+`GET /_public/storefront-context` resolves an active tenant through its verified
+`STOREFRONT` hostname and returns only customer-safe branding: display name, fallback
+initials, selected theme, validated palette and optional logo media identifier. It never
+returns tenant database names, roles, secret references or credentials. Unknown,
+unverified, inactive and Tenant Admin hostnames return 404.
+
+The trusted Storefront server may request a short-lived routing token using the internal broker
+credential. Catalogue uses
+`POST /_internal/tenant-context?service_key=catalogue_fixture&channel=storefront`; Cart uses the
+same route with `service_key=cart`. The storefront channel is restricted to explicitly approved
+customer-facing services; requests for Identity, Inventory or Media contexts are denied. Cart
+context remains unavailable until Cart has migrated and smoke-checked its own provisioned schema.
+Existing Tenant Admin callers use the default `channel=tenant_admin`. Browser code never receives
+the broker credential or tenant database routing metadata.
+
+Identity can synchronize Keycloak redirect origins from the broker-protected
+`GET /_internal/storefront-domains`, which returns only verified storefront hostnames belonging to
+active tenants. `GET /_internal/tenant-admin-domains` provides the corresponding admin hostnames.
+Neither feed contains tenant IDs, database routing metadata or credentials.
+
 To run on the host from this service directory, first securely populate the required environment variables from the ignored root `.env` and set `DB_HOST=127.0.0.1`, then run `uv sync --locked` and `uv run uvicorn platform_control_plane.main:app --host 127.0.0.1 --no-access-log`. Run migrations separately with `uv run alembic upgrade head` using migrator settings only after explicit owner approval. Revision `001_tenant_registry` creates three platform-metadata tables; future revisions belong to this service alone.
 
 Run `uv lock --check`, `uv run ruff check src tests migrations`, `uv run ruff format --check src tests migrations`, `uv run mypy src`, and `uv run pytest`. Integration tests require `RUN_DB_INTEGRATION=1`, a running local database and the runtime settings. Tests must never use the bootstrap administrator in the API.
@@ -82,6 +104,14 @@ Identity tables, and it never runs Identity migrations. Active tenants may enabl
 service without regressing their lifecycle status; new tenants continue through `PROVISIONING`.
 It stores the initial owner contact needed to request the first Identity invitation, but it never
 stores an owner password, Keycloak credential or tenant membership.
+
+## Cart infrastructure boundary
+
+The Control Plane recognizes `cart` as a provisionable tenant service and creates only its opaque
+tenant-database metadata, dedicated schema/roles and secret reference. Its signed tenant context is
+audience-restricted to `cart-api`. Cart owns the tables and migration process; the Control Plane
+does not embed Cart SQL or mark Cart ready before the owning service reports successful migration
+and smoke validation.
 
 ## Security invariants
 - Tenant context derived from trusted ingress + verified domain lookup.

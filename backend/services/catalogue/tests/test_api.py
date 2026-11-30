@@ -1,8 +1,20 @@
+from fastapi import Request
 from fastapi.testclient import TestClient
 
-from catalogue.main import app
-from catalogue.infrastructure.product_repository import ProductRepository
+from catalogue.config.settings import load_settings
+from catalogue.dependencies.context import storefront_context
 from catalogue.infrastructure.extended_repository import ExtendedRepository
+from catalogue.infrastructure.product_repository import ProductRepository
+from catalogue.main import app
+
+
+def allow_test_storefront_context(request: Request) -> None:
+    request.state.tenant_settings = load_settings()
+
+
+def storefront_client() -> TestClient:
+    app.dependency_overrides[storefront_context] = allow_test_storefront_context
+    return TestClient(app)
 
 
 def test_admin_routes_require_authentication():
@@ -19,16 +31,18 @@ def test_openapi_declares_bearer_authentication():
 
 def test_public_catalogue_route_is_read_only(monkeypatch):
     monkeypatch.setattr(ProductRepository, "list", lambda *args, **kwargs: [])
-    with TestClient(app) as client:
+    with storefront_client() as client:
         response = client.get("/api/v1/store/products")
+    app.dependency_overrides.clear()
     assert response.status_code == 200
     assert response.json() == []
 
 
 def test_public_categories_only_uses_catalogue_public_projection(monkeypatch):
     monkeypatch.setattr(ProductRepository, "public_categories", lambda *_: [])
-    with TestClient(app) as client:
+    with storefront_client() as client:
         response = client.get("/api/v1/store/categories")
+    app.dependency_overrides.clear()
     assert response.status_code == 200
     assert response.json() == []
 
@@ -37,14 +51,27 @@ def test_public_product_category_filter_is_forwarded(monkeypatch):
     received = {}
 
     def list_products(_self, search, published, limit, offset, category_slug=None):
-        received.update(search=search, published=published, limit=limit, offset=offset, category_slug=category_slug)
+        received.update(
+            search=search,
+            published=published,
+            limit=limit,
+            offset=offset,
+            category_slug=category_slug,
+        )
         return []
 
     monkeypatch.setattr(ProductRepository, "list", list_products)
-    with TestClient(app) as client:
+    with storefront_client() as client:
         response = client.get("/api/v1/store/products?category=wellness")
+    app.dependency_overrides.clear()
     assert response.status_code == 200
-    assert received == {"search": None, "published": True, "limit": 50, "offset": 0, "category_slug": "wellness"}
+    assert received == {
+        "search": None,
+        "published": True,
+        "limit": 50,
+        "offset": 0,
+        "category_slug": "wellness",
+    }
 
 
 def test_public_product_images_use_published_projection(monkeypatch):
@@ -56,7 +83,15 @@ def test_public_product_images_use_published_projection(monkeypatch):
 
     monkeypatch.setattr(ExtendedRepository, "public_images", public_images)
     product_id = "11111111-1111-1111-1111-111111111111"
-    with TestClient(app) as client:
+    with storefront_client() as client:
         response = client.get(f"/api/v1/store/products/{product_id}/images")
+    app.dependency_overrides.clear()
     assert response.status_code == 200
     assert received == {"product_id": product_id}
+
+
+def test_public_catalogue_rejects_missing_tenant_context():
+    app.dependency_overrides.clear()
+    with TestClient(app) as client:
+        response = client.get("/api/v1/store/products")
+    assert response.status_code == 404

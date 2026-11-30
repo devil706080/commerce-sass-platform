@@ -23,11 +23,12 @@ def test_settings_require_password(monkeypatch):
 
 
 def test_settings_bound_pool_and_distinct_identities():
-    runtime = RuntimeSettings(db_host="localhost", platform_control_runtime_password="secret")
-    migration = MigrationSettings(db_host="localhost", platform_control_migrator_password="secret")
+    password = "runtime-password-value"
+    runtime = RuntimeSettings(db_host="localhost", platform_control_runtime_password=password)
+    migration = MigrationSettings(db_host="localhost", platform_control_migrator_password=password)
     assert runtime.database_url().username == "platform_control_runtime"
     assert migration.database_url().username == "platform_control_migrator"
-    assert "secret" not in repr(runtime)
+    assert password not in repr(runtime)
     with pytest.raises(ValidationError):
         RuntimeSettings(db_host="localhost", platform_control_runtime_password="x", db_pool_size=99)
 

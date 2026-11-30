@@ -5,7 +5,7 @@ import { Icon } from "./Icon";
 export function Header({ brand, categories }: { brand: TenantBrand; categories: CatalogueCategory[] }) {
   return (
     <header className="site-header">
-      <div className="announcement">{brand.supportLine}</div>
+      <div className="announcement">Secure shopping from {brand.name}</div>
       <div className="header-main shell">
         <details className="mobile-menu">
           <summary aria-label="Open navigation"><Icon name="menu" /></summary>
@@ -15,7 +15,7 @@ export function Header({ brand, categories }: { brand: TenantBrand; categories: 
           <span className="brand-mark">{brand.shortName}</span>
           <span>{brand.name}</span>
         </Link>
-        <div className="delivery"><Icon name="location" /><span>Delivering locally<small>{brand.locationLabel}</small></span></div>
+        <div className="delivery"><Icon name="location" /><span>Verified storefront<small>{brand.hostname}</small></span></div>
         <form className="header-search" action="/products" role="search">
           <label className="sr-only" htmlFor="header-search">Search products</label>
           <input id="header-search" name="q" maxLength={100} placeholder="Search medicines and health essentials" />

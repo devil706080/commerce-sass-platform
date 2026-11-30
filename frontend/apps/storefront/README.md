@@ -10,6 +10,11 @@ Browser clients never select a tenant ID and never connect to a database.
 - Public catalogue API (server-side): `http://catalogue:8010`
 - Sign-in: Keycloak Authorization Code + PKCE using the `storefront` client
 
+The storefront server resolves the incoming hostname through the Control Plane's
+public branding contract. It then uses its server-only broker credential to request
+a short-lived `catalogue-api` context with `channel=storefront`; the token is sent
+only on the internal Storefront-to-Catalogue request and is never returned to the browser.
+
 The storefront reads public categories from the Catalogue API. A category is
 customer-visible only when at least one published product is assigned to it;
 empty and draft-only categories are intentionally hidden. The current catalogue
@@ -23,6 +28,8 @@ storefront does not fabricate those values.
 | --- | --- |
 | `CATALOGUE_API_INTERNAL_URL` | Server-only Catalogue service base URL |
 | `CONTROL_PLANE_INTERNAL_URL` | Server-only Control Plane URL for verified tenant-domain resolution |
+| `TENANT_CONTEXT_BROKER_TOKEN` | Server-only credential used to request short-lived Catalogue context; never expose with `NEXT_PUBLIC_` |
+| `STOREFRONT_TRUST_PROXY_HEADERS` | Set to `true` only behind an ingress that strips and rewrites forwarded-host headers; local development uses the normal `Host` header |
 | `NEXT_PUBLIC_KEYCLOAK_URL` | Browser-visible Keycloak origin |
 | `NEXT_PUBLIC_KEYCLOAK_REALM` | Customer identity realm |
 | `NEXT_PUBLIC_KEYCLOAK_CLIENT_ID` | OIDC public client ID |

@@ -94,6 +94,62 @@ def test_local_tenant_admin_context_requires_active_verified_admin_domain(monkey
     assert response.json()["palette"]["primary"] == "#0969B8"
 
 
+def test_public_storefront_context_returns_saved_branding_only_for_active_domain(monkeypatch):
+    monkeypatch.setenv("DB_HOST", "127.0.0.1")
+    monkeypatch.setenv("PLATFORM_CONTROL_RUNTIME_PASSWORD", "test")
+
+    class Result:
+        def __init__(self, row):
+            self.row = row
+
+        def mappings(self):
+            return self
+
+        def one_or_none(self):
+            return self.row
+
+    class Session:
+        def execute(self, statement, parameters):
+            assert "d.purpose = 'STOREFRONT'" in str(statement)
+            assert "t.status = 'ACTIVE'" in str(statement)
+            if parameters["hostname"] != "shop.example.localhost":
+                return Result(None)
+            return Result(
+                {
+                    "hostname": "shop.example.localhost",
+                    "display_name": "Example Health",
+                    "fallback_initials": "EH",
+                    "theme_key": "berry",
+                    "logo_media_id": None,
+                }
+            )
+
+    app = create_app()
+    app.dependency_overrides[get_session] = lambda: Session()
+    with TestClient(app, base_url="http://shop.example.localhost") as client:
+        response = client.get("/_public/storefront-context")
+        unknown = client.get(
+            "/_public/storefront-context",
+            headers={"Host": "unknown.localhost"},
+        )
+    assert response.status_code == 200
+    assert response.json() == {
+        "hostname": "shop.example.localhost",
+        "display_name": "Example Health",
+        "fallback_initials": "EH",
+        "theme_key": "berry",
+        "palette": {
+            "name": "Berry",
+            "primary": "#A33B71",
+            "primary_dark": "#70264D",
+            "accent": "#E57B59",
+            "surface": "#FCF3F7",
+        },
+        "logo_media_id": None,
+    }
+    assert unknown.status_code == 404
+
+
 def test_rejects_public_host_and_production_mapping():
     with pytest.raises(ValidationError):
         RuntimeSettings(

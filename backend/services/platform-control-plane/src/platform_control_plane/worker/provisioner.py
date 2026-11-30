@@ -13,6 +13,7 @@ SERVICE_CODES = {
     "inventory_fixture": "invfx",
     "media_fixture": "medfx",
     "identity_access": "identity",
+    "cart": "cart",
 }
 
 @dataclass(frozen=True)

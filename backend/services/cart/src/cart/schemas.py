@@ -1,0 +1,54 @@
+from datetime import datetime
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, Field
+
+
+class CartLineCreate(BaseModel):
+    product_id: UUID
+    variant_id: UUID | None = None
+    quantity: int = Field(ge=1, le=1000)
+
+
+class CartLineUpdate(BaseModel):
+    quantity: int = Field(ge=1, le=1000)
+
+
+class ValidatedProduct(BaseModel):
+    product_id: UUID
+    variant_id: UUID | None = None
+    sku: str
+    name: str
+    estimated_unit_price_cents: int = Field(ge=0)
+    available_quantity: int = Field(ge=0)
+
+
+class CartLine(ValidatedProduct):
+    id: UUID
+    quantity: int
+    estimated_line_total_cents: int
+
+
+class Cart(BaseModel):
+    id: UUID
+    status: Literal["ACTIVE", "MERGED", "CONVERTED", "ABANDONED"]
+    owner_type: Literal["GUEST", "CUSTOMER"]
+    currency: str
+    version: int
+    lines: list[CartLine] = Field(default_factory=list)
+    estimated_subtotal_cents: int
+    pricing_status: Literal["ESTIMATED"] = "ESTIMATED"
+    updated_at: datetime
+
+
+class CartCreated(BaseModel):
+    cart: Cart
+    guest_token: str | None = None
+
+
+class MergeRequest(BaseModel):
+    guest_cart_id: UUID
+    guest_token: str = Field(min_length=32, max_length=256)
+
+

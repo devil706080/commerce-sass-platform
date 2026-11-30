@@ -1,47 +1,39 @@
-# Cart
+# Cart service
 
-**Status:** Directory placeholder only. Runtime code is intentionally not scaffolded yet.
+**Status:** Core tenant-scoped persistence, ownership and mutation APIs implemented and
+verified in isolation. Runtime Catalogue/Inventory validation and Control Plane provisioning
+are explicit integration gates and are not represented as complete.
 
-## Bounded context and data ownership
+## Ownership
 
-Tenant carts, cart lines, guest cart state and wishlist. One cart database per tenant.
+Cart owns active guest/customer carts, cart lines, ownership tokens and idempotency records.
+It does not own products, authoritative prices, stock reservations, orders or payments.
 
-## Initial capability scope
+Guest tokens are high-entropy values returned only when a guest cart is created. Only their
+SHA-256 hashes are stored. Authenticated carts are bound to the validated Keycloak `sub`.
+Every request also requires a signed `cart-api` tenant context, which selects the tenant's
+Cart database and prevents browser-controlled tenant routing.
 
-Guest/authenticated cart, cart merge, save-for-later and cart lifecycle.
+## API
 
-## Required independent structure when this service is approved
+- `POST /api/v1/carts`
+- `GET /api/v1/carts/{cart_id}`
+- `POST /api/v1/carts/{cart_id}/lines`
+- `PATCH /api/v1/carts/{cart_id}/lines/{line_id}`
+- `DELETE /api/v1/carts/{cart_id}/lines/{line_id}`
+- `DELETE /api/v1/carts/{cart_id}/lines`
+- `POST /api/v1/carts/merge`
 
-```text
-cart/
-├── README.md
-├── pyproject.toml
-├── uv.lock
-├── Dockerfile
-├── migrations/
-├── src/cart/
-│   ├── api/
-│   ├── application/
-│   ├── domain/
-│   ├── infrastructure/
-│   └── config/
-└── tests/
-    ├── unit/
-    ├── integration/
-    ├── contract/
-    └── security/
-```
+Line writes require an `Idempotency-Key`. Prices returned by Cart are explicitly estimated;
+Checkout must obtain an authoritative Pricing quote and Inventory reservation.
 
-## Rules
+## Integration gate
 
-- This service owns its database schema, migrations, repositories, database credentials and runtime package.
-- Provision one dedicated logical database for each tenant served by this service.
-- Do not query another service's database or import its domain/ORM/repository code.
-- Use versioned HTTP APIs or versioned events for cross-service communication.
-- Enforce trusted tenant context, authorization, idempotency and safe logs.
-- Add service-specific unit, integration, contract, security and tenant-isolation tests.
-- Do not scaffold or implement until its phase/task is explicitly approved.
+Before local deployment, reviewed service-to-service contracts are required for:
 
-## Dependencies and contracts
+1. Cart provisioning and `cart-api` tenant-context issuance in the Control Plane.
+2. A Catalogue internal read contract for published product/variant snapshots.
+3. An Inventory internal availability contract with workload authentication.
+4. A Pricing service quote contract; until then Cart totals remain estimates only.
 
-To be defined and approved in Phase 0 ADRs and API/event contracts. Do not guess upstream/downstream dependencies.
+These changes belong to their owning services and must be approved as separate increments.
