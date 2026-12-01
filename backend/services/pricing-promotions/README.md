@@ -1,47 +1,52 @@
 # Pricing & Promotions
 
-**Status:** Directory placeholder only. Runtime code is intentionally not scaffolded yet.
+**Status:** Base-price scheduling and immutable server-authoritative quote increment implemented in
+isolation. Control Plane provisioning and downstream Cart/Storefront integration remain separate
+approval gates.
 
 ## Bounded context and data ownership
 
-Tenant price lists, coupon rules, campaigns and discount evaluation. One pricing database per tenant.
+Pricing owns tenant price schedules and immutable price quotes. It never owns product details,
+stock, carts, orders, payments or jurisdiction-specific tax law. Cross-service resource IDs are
+opaque references, not foreign keys into another service database.
 
-## Initial capability scope
+## Implemented capability
 
-Server-authoritative price quotes, coupon validation and promotion stacking rules.
+- Tenant-owned product and variant price schedules with MRP/list price, selling price, currency,
+  effective-from and optional effective-until.
+- Integer minor-unit money only. Floating-point amounts are not accepted or stored.
+- Server-derived savings amount and rounded whole-number discount percentage.
+- Public batch price resolution for product cards and detail pages.
+- Idempotent, immutable, expiring price quotes for Cart and Checkout.
+- Tenant context audience/channel enforcement and Tenant Admin JWT authorization.
+- No tenant-specific hostname, identifier, product, currency or credential in source code.
 
-## Required independent structure when this service is approved
+Coupon rules, category campaigns, tax adapters, stacking policy, redemption limits and Tenant Admin
+screens are later Pricing increments.
 
-```text
-pricing-promotions/
-├── README.md
-├── pyproject.toml
-├── uv.lock
-├── Dockerfile
-├── migrations/
-├── src/pricing_promotions/
-│   ├── api/
-│   ├── application/
-│   ├── domain/
-│   ├── infrastructure/
-│   └── config/
-└── tests/
-    ├── unit/
-    ├── integration/
-    ├── contract/
-    └── security/
-```
+## API contract
 
-## Rules
+- `POST /api/v1/prices` — create an idempotent price schedule; Tenant Admin only.
+- `GET /api/v1/prices` — list schedules, optionally filtered by product; Tenant Admin only.
+- `POST /api/v1/prices/resolve` — resolve current display prices; Storefront channel only.
+- `POST /api/v1/quotes` — persist an immutable, expiring quote; Storefront channel only.
+- `GET /health` — process liveness without a database query.
 
-- This service owns its database schema, migrations, repositories, database credentials and runtime package.
-- Provision one dedicated logical database for each tenant served by this service.
-- Do not query another service's database or import its domain/ORM/repository code.
-- Use versioned HTTP APIs or versioned events for cross-service communication.
-- Enforce trusted tenant context, authorization, idempotency and safe logs.
-- Add service-specific unit, integration, contract, security and tenant-isolation tests.
-- Do not scaffold or implement until its phase/task is explicitly approved.
+All data endpoints require a short-lived `pricing-api` tenant context. Admin routes additionally
+require a validated RS256 Keycloak access token with the configured audience and tenant-admin role.
+The service never accepts a tenant ID as database-routing authority.
 
-## Dependencies and contracts
+## Security and operational rules
 
-To be defined and approved in Phase 0 ADRs and API/event contracts. Do not guess upstream/downstream dependencies.
+- One tenant database with a dedicated Pricing schema and service-specific roles.
+- Runtime credentials receive table DML only; the migrator owns DDL.
+- Browser amounts, discount percentages and totals are never authoritative.
+- Price schedule overlap is serialized and rejected inside the database transaction.
+- Quote retries require the same idempotency key and identical request body.
+- Secret references resolve only from the read-only provisioned-secret volume.
+
+## Local verification
+
+From this directory run `uv sync --locked --group dev`, then `uv run ruff check src tests`,
+`uv run mypy src`, and `uv run pytest -q`. Migration execution requires the service-specific
+migrator identity; the runtime identity cannot apply DDL.
