@@ -82,3 +82,10 @@ export function formatMoney(cents: number, currency = "INR"): string {
     maximumFractionDigits: 2,
   }).format(cents / 100);
 }
+
+export async function getProductImages(id: string): Promise<{ url: string }[]> {
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) {
+    throw new Error("Product not found");
+  }
+  return request<{ url: string }[]>(`/api/v1/store/products/${id}/images`, true);
+}

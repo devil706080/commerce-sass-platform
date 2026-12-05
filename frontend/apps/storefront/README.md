@@ -21,8 +21,11 @@ empty and draft-only categories are intentionally hidden. The current catalogue
 contract supplies published product identity and content. Active MRP and selling
 prices come from the tenant-scoped Pricing API. The UI displays the service-provided
 savings and discount percentage; it does not calculate or invent commercial values.
-Public media, availability and cart contracts remain follow-up work, so the storefront
-does not fabricate images, stock or cart behavior.
+Cards and product details show the active offer label and load the first uploaded
+product image through `/api/products/{id}/image`. The server checks the published
+Catalogue references for the request tenant before fetching a WebP from Media.
+External image URLs are not fetched. Missing images use a neutral icon.
+Live stock and cart integration remain follow-up work.
 
 ## Environment
 
@@ -30,6 +33,7 @@ does not fabricate images, stock or cart behavior.
 | --- | --- |
 | `CATALOGUE_API_INTERNAL_URL` | Server-only Catalogue service base URL |
 | `PRICING_API_INTERNAL_URL` | Server-only Pricing service base URL |
+| `MEDIA_API_INTERNAL_URL` | Server-only Media service base URL |
 | `CONTROL_PLANE_INTERNAL_URL` | Server-only Control Plane URL for verified tenant-domain resolution |
 | `TENANT_CONTEXT_BROKER_TOKEN` | Server-only credential used to request short-lived Catalogue context; never expose with `NEXT_PUBLIC_` |
 | `STOREFRONT_TRUST_PROXY_HEADERS` | Set to `true` only behind an ingress that strips and rewrites forwarded-host headers; local development uses the normal `Host` header |

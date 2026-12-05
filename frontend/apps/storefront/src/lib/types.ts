@@ -23,6 +23,7 @@ export type ProductPrice = {
   savings_minor: number;
   discount_percent: number;
   price_schedule_id: string;
+  offer_label?: string | null;
 };
 
 export type TenantBrand = {

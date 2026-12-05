@@ -109,7 +109,7 @@ export const resolveTenantBrand = cache(async (): Promise<TenantBrand> => {
   };
 });
 
-type StorefrontService = "catalogue_fixture" | "pricing";
+type StorefrontService = "catalogue_fixture" | "pricing" | "media_fixture";
 
 const tenantContext = cache(async (serviceKey: StorefrontService): Promise<string> => {
   const hostname = await resolveStorefrontHostname();
@@ -156,6 +156,10 @@ export const catalogueTenantContext = cache(
 export const pricingTenantContext = cache(
   async (): Promise<string> => tenantContext("pricing"),
 );
+
+export function mediaTenantContext(): Promise<string> {
+  return tenantContext("media_fixture");
+}
 
 export function brandStyle(brand: TenantBrand): React.CSSProperties {
   return {

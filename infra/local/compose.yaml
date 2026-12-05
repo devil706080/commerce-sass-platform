@@ -2,6 +2,7 @@ name: commerce-saas-platform
 
 services:
   keycloak:
+    restart: unless-stopped
     profiles: ["identity"]
     image: quay.io/keycloak/keycloak:26.8.2
     command: ["start-dev", "--import-realm"]
@@ -109,6 +110,7 @@ services:
       - no-new-privileges:true
 
   platform-console:
+    restart: unless-stopped
     profiles: ["platform-console"]
     build:
       context: ../../frontend
@@ -245,6 +247,7 @@ services:
       - no-new-privileges:true
 
   tenant-admin:
+    restart: unless-stopped
     profiles: ["tenant-admin"]
     build:
       context: ../../frontend
@@ -315,6 +318,7 @@ services:
         NEXT_PUBLIC_KEYCLOAK_REALM: ${KEYCLOAK_REALM:-platform-local}
         NEXT_PUBLIC_KEYCLOAK_CLIENT_ID: ${KEYCLOAK_STOREFRONT_CLIENT_ID:-storefront}
     environment:
+      MEDIA_API_INTERNAL_URL: http://media:8020
       CATALOGUE_API_INTERNAL_URL: http://catalogue:8010
       PRICING_API_INTERNAL_URL: http://pricing:8050
       CONTROL_PLANE_INTERNAL_URL: http://platform-control:8000
@@ -329,6 +333,7 @@ services:
       - keycloak
       - catalogue
       - pricing
+      - media
       - platform-control
     restart: unless-stopped
     security_opt:

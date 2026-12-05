@@ -49,3 +49,19 @@ docker compose --env-file -f .\infra\local\compose.yaml ps
 ```
 
 Read the runbook before running commands. Do not run `docker compose down -v` unless you intentionally want to delete all local database/cache data.
+
+## Seven-day purchasing MVP tracker
+
+The MVP covers browsing, cart, checkout, cash on delivery, and tenant admin order handling with manual fulfilment. Each day is a delivery target. Update its status and record the verification result as work progresses.
+
+| Day | Milestone | Status | Verification or exit check |
+| --- | --- | --- | --- |
+| 1 | Stabilize local startup and finish storefront product cards and images | Complete | Both admin UIs, Keycloak, and both local storefronts responded. Storefront build, type check, and three image-route tests passed. Product image display was confirmed by the user in the UI. |
+| 2 | Connect Cart to Catalogue, Pricing, and Inventory, then build the cart UI | Next | Add, update, and remove real items. Verify server price and stock checks plus cart ownership and tenant isolation. |
+| 3 | Build the Orders service and immutable purchase snapshots | Pending | Verify that orders retain purchased item details and totals, and that retrying order creation cannot produce duplicates. |
+| 4 | Build checkout with address capture and stock reservation | Pending | Verify server-side pricing at checkout, stock reservation, and stock release on failure or cancellation. |
+| 5 | Enable cash on delivery and tenant admin order handling | Pending | Place a cash-on-delivery order and verify that authorized staff can manage it within the correct tenant. |
+| 6 | Run end-to-end tests and fix failures | Pending | Verify the full purchase flow, tenant isolation, stock conflicts, and failure recovery. |
+| 7 | Verify deployment and complete MVP acceptance | Pending | Smoke-test the deployed services, record results, update the runbook, and complete the user walkthrough. |
+
+Online payment, reviews, wishlist, and advanced analytics are outside the seven-day MVP baseline.

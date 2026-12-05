@@ -1,5 +1,14 @@
 # Implementation tracker
 
+## Storefront cards and local startup
+
+- Storefront serves published product image references through its tenant-scoped Media route.
+  Home and catalogue cards share the image component with product detail and render the
+  active offer label supplied by Pricing. A missing image uses a neutral icon.
+- Local Compose restart policies are enabled for Keycloak, Platform Console and Tenant Admin.
+- Deployed the Storefront and verified catalogue responses for both registered local stores.
+  The Cart commerce gateway and the checkout and order flow remain pending.
+
 ## Storefront image delivery — Media (2026-12-05)
 
 - Implemented `GET /api/v1/store/media/{asset_id}/content`, requiring signed media-api context

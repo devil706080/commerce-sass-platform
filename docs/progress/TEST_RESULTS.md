@@ -1,5 +1,16 @@
 # Test results
 
+## Storefront cards and local startup
+
+- From `frontend/apps/storefront`, `node tests/product-image.test.cjs`: 3 passed.
+  Covers WebP forwarding, denied unpublished or external references and unexpected content types.
+- From `frontend`, `corepack pnpm --filter @commerce-saas/storefront typecheck`: passed.
+- Compose config validation and Storefront production image build passed.
+- Local deployment smoke: both registered storefront catalogues, both admin pages and Keycloak
+  discovery returned 200. Missing product image returned 404. The existing published card's
+  image route also returned 404, so live image byte delivery and visual review are pending.
+- All three existing admin/login containers report `unless-stopped`.
+
 ## Media storefront read delivery (2026-12-05)
 
 - In a disposable container with source read-only and `PYTHONPATH=/workspace/src`:
