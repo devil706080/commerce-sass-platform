@@ -4,6 +4,11 @@ The local operator console uses Keycloak Authorization Code + PKCE S256. A signe
 
 The browser never connects to PostgreSQL. It calls the Platform Control Plane API, and the API uses its least-privilege runtime database role.
 
+Identity, Catalogue, Inventory, Media and Pricing are selected by default during initial
+provisioning. Operators can also reopen the Services action for `PROVISIONING` or `ACTIVE` tenants
+to request a newly enabled service. Existing provisioning jobs are reused idempotently; the UI
+never applies service migrations or handles database credentials.
+
 From the repository root, generate missing local identity values once and start the selected profiles:
 
 ```powershell

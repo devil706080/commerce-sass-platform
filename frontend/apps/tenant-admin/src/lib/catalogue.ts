@@ -88,5 +88,4 @@ export function mediaDisplayUrl(url: string): string {
   return url.startsWith("/api/v1/media/") ? `/api/tenant/media${url}` : url;
 }
 
-export function formatMoney(cents: number): string { return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(cents / 100); }
 export function slugify(value: string): string { return value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "").slice(0, 120); }

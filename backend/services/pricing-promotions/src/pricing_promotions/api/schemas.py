@@ -42,6 +42,38 @@ class ScheduleResponse(BaseModel):
     valid_until: datetime | None
     created_by_subject: str
     created_at: datetime
+    price_kind: str = "LEGACY"
+    offer_label: str | None = None
+    stopped_at: datetime | None = None
+
+
+class BasePriceInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    product_id: UUID
+    variant_id: UUID | None = None
+    currency: str = Field(pattern=r"^[A-Z]{3}$")
+    mrp_minor: int = Field(ge=0, le=MAX_MONEY_MINOR)
+    selling_price_minor: int = Field(ge=0, le=MAX_MONEY_MINOR)
+
+    @model_validator(mode="after")
+    def validate_amounts(self) -> BasePriceInput:
+        if self.selling_price_minor > self.mrp_minor:
+            raise ValueError("Selling price cannot exceed MRP")
+        return self
+
+
+class OfferInput(ScheduleCreate):
+    offer_label: str | None = Field(default=None, min_length=1, max_length=60)
+
+    @model_validator(mode="after")
+    def require_end(self) -> OfferInput:
+        if self.valid_until is None:
+            raise ValueError("An offer must have an end date")
+        if self.offer_label is not None:
+            self.offer_label = self.offer_label.strip()
+            if not self.offer_label or any(ord(char) < 32 for char in self.offer_label):
+                raise ValueError("Offer label must contain printable text")
+        return self
 
 
 class PriceItemRequest(BaseModel):
@@ -90,6 +122,8 @@ class PriceSnapshotResponse(BaseModel):
     savings_minor: int
     discount_percent: int
     price_schedule_id: UUID
+    offer_label: str | None = None
+    offer_ends_at: datetime | None = None
 
 
 class QuoteLineResponse(BaseModel):

@@ -75,10 +75,10 @@ export async function getProduct(id: string): Promise<CatalogueProduct> {
   );
 }
 
-export function formatMoney(cents: number): string {
+export function formatMoney(cents: number, currency = "INR"): string {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
-    currency: "INR",
+    currency,
     maximumFractionDigits: 2,
   }).format(cents / 100);
 }

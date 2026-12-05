@@ -19,6 +19,7 @@ ServiceKey = Literal[
     "inventory_fixture",
     "media_fixture",
     "cart",
+    "pricing",
 ]
 ContextChannel = Literal["tenant_admin", "storefront"]
 AUDIENCES: dict[ServiceKey, str] = {
@@ -27,8 +28,11 @@ AUDIENCES: dict[ServiceKey, str] = {
     "inventory_fixture": "inventory-api",
     "media_fixture": "media-api",
     "cart": "cart-api",
+    "pricing": "pricing-api",
 }
-STOREFRONT_SERVICE_KEYS: frozenset[str] = frozenset({"catalogue_fixture", "cart"})
+STOREFRONT_SERVICE_KEYS: frozenset[str] = frozenset(
+    {"catalogue_fixture", "cart", "pricing", "media_fixture"}
+)
 
 
 class TenantContextResponse(BaseModel):

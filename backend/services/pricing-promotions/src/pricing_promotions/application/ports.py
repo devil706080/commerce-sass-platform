@@ -12,6 +12,24 @@ from pricing_promotions.domain.models import (
 
 
 class PricingRepository(Protocol):
+    def replace_offer(
+        self,
+        schedule_id: UUID,
+        command: ScheduleCommand,
+        *,
+        idempotency_key: str,
+        request_hash: str,
+        subject: str,
+    ) -> PriceSchedule: ...
+
+    def stop_offer(
+        self,
+        schedule_id: UUID,
+        *,
+        idempotency_key: str,
+        subject: str,
+    ) -> PriceSchedule: ...
+
     def create_schedule(
         self,
         command: ScheduleCommand,

@@ -21,6 +21,7 @@ def test_database_identity_is_opaque_stable_and_service_scoped() -> None:
     inventory = database_identity(tenant_id, "inventory_fixture")
     identity = database_identity(tenant_id, "identity_access")
     cart = database_identity(tenant_id, "cart")
+    pricing = database_identity(tenant_id, "pricing")
 
     assert catalogue == database_identity(tenant_id, "catalogue_fixture")
     assert catalogue.database_name == inventory.database_name
@@ -31,6 +32,10 @@ def test_database_identity_is_opaque_stable_and_service_scoped() -> None:
     assert identity.migrator_role.endswith("_identity_mg")
     assert cart.schema_name == "cart"
     assert cart.database_name == catalogue.database_name
+    assert pricing.schema_name == "pricing"
+    assert pricing.database_name == catalogue.database_name
+    assert pricing.runtime_role.endswith("_pricing_rt")
+    assert pricing.migrator_role.endswith("_pricing_mg")
     assert "lifemac" not in catalogue.database_name
     assert max(map(len, catalogue.__dict__.values())) <= 63
 
@@ -51,6 +56,12 @@ def test_cart_is_a_supported_service_owned_migration_contract() -> None:
     request = ProvisioningRequest(service_key="cart")
     assert request.service_key == "cart"
     assert "cart" not in OWNED_SERVICE_KEYS
+
+
+def test_pricing_is_a_supported_service_owned_migration_contract() -> None:
+    request = ProvisioningRequest(service_key="pricing")
+    assert request.service_key == "pricing"
+    assert "pricing" not in OWNED_SERVICE_KEYS
 
 
 def test_tenant_service_migration_runner_covers_every_provisioned_schema() -> None:

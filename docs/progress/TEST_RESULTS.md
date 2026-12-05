@@ -1,5 +1,92 @@
 # Test results
 
+## Media storefront read delivery (2026-12-05)
+
+- In a disposable container with source read-only and `PYTHONPATH=/workspace/src`:
+  `uv sync --locked --group dev && uv run --no-sync pytest /workspace/tests -q -p no:cacheprovider --basetemp=/tmp/media-tests`:
+  **13 passed**, one existing Starlette TestClient warning. Temporary WebP files and tenant-scoped
+  repository doubles verify bytes, cross-tenant asset denial, audience/expiry/channel validation,
+  forged/missing contexts, admin mutation denial, existing admin reads, path traversal and missing files.
+- Scoped Ruff check and format check passed for changed Media source/tests (7 files).
+- Compose `--profile '*' build media` and `up -d --no-deps media` passed with locked dependencies.
+- Live Media health: 200. Valid contexts for both provisioned storefronts reached their real Media
+  schemas and returned 404 for nonexistent assets; missing context 404, forged context 401,
+  admin content without staff JWT 401. No dangling images remained.
+- Attempted live existing product-image delivery: public Catalogue exposed zero uploaded-image
+  references, so this check could not verify existing image bytes. No fixture product/asset was
+  inserted into application data. Customer UI and full published-image delivery await Storefront.
+
+## Storefront Media context contract — Control Plane (2026-12-05)
+
+- In a disposable container with read-only source and synthetic startup settings:
+  `uv sync --locked --group dev` then
+  `PYTHONPATH=/workspace/src uv run --no-sync pytest /workspace/tests/unit /workspace/tests/security -q -p no:cacheprovider --basetemp=/tmp/control-tests`:
+  **48 passed**, one existing Starlette TestClient warning. No application database used by tests.
+- Scoped `ruff check --no-cache --ignore EXE002` and `ruff format --check --no-cache` passed;
+  EXE002 ignored only for Windows bind-mount executable bits. Local scoped lint also passed.
+- `uv run --no-sync mypy --cache-dir=/tmp/control-mypy /workspace/src`: passed, 26 source files.
+- Compose `--profile '*' build platform-control` and `up -d --no-deps platform-control` passed.
+- Live health/readiness: 200. Both verified storefronts received valid, short-lived media-api
+  contexts with distinct tenant IDs. No broker: 401; unknown host: 404; Inventory through storefront:
+  403. Tokens and credentials were not printed. No migration or tenant commerce data change.
+- Customer-visible Media reads and card UI remain pending their owning service/app increments.
+
+## Runtime-role cancellation and offer editing regression (2026-12-04)
+
+- Rebuilt and deployed Pricing and Tenant Admin using Compose, without a schema migration or
+  widened role grants. Optimized Next.js build and locked Pricing image build passed.
+- Live Admin and Pricing health returned 200; unauthenticated edit route returned 401; unknown
+  tenant returned 404. Startup logs contained no new errors; no dangling images remained.
+- Authenticated visual testing was unavailable in this session. Form reset and styling changes
+  passed type/build checks; operator browser verification remains required.
+
+- Container logs showed `InsufficientPrivilege` at `SELECT ... FOR UPDATE` in stop-offer. Earlier
+  owner-connected tests did not reproduce that permissions boundary; fixture corrected to SET ROLE
+  a synthetic NOSUPERUSER/NOCREATEDB/NOCREATEROLE runtime identity with SELECT/INSERT only.
+- `tests/run_postgres_tests.ps1 -Docker <Docker executable>`: **14 passed**, one existing upstream
+  Starlette warning. Includes API-level replacement/stop, rollback of invalid replacements, stale
+  edit denial, idempotent edit replay, fallback, concurrent overlap protection and tenant contexts.
+- `.venv/Scripts/python.exe -m ruff check src tests`: passed; scoped formatting passed.
+- `.venv/Scripts/python.exe -m mypy src`: passed (19 source files).
+- `node --test tests/pricing.test.cjs`: **6 passed**, including edit request path/method/key,
+  actionable overlap errors and safe handling of backend 500 responses.
+- Tenant Admin TypeScript check passed. No application business data changed during test runs.
+
+## Tenant Admin product pricing deployment (2026-12-04)
+
+- `corepack pnpm --filter @commerce-saas/tenant-admin typecheck`: passed.
+- `node --test tests/pricing.test.cjs` from Tenant Admin: **5 passed** (money validation, default
+  product/variant isolation, stopped-offer state, short-path/retry-key client, verified-host and
+  idempotency forwarding, denied membership blocks upstream mutation).
+- `docker compose --env-file .env -f infra/local/compose.yaml --profile '*' build tenant-admin`:
+  passed including TypeScript and optimized Next.js build. Short pricing routes included.
+- Applied the existing Pricing migration through isolated service migrator containers for each
+  provisioned tenant; both schemas report version 2. Runtime stop-table privileges are
+  `(SELECT=true, INSERT=true, UPDATE=false, DELETE=false)` for both tenants.
+- Recreated Pricing and Tenant Admin only. Admin and Pricing health returned HTTP 200;
+  unauthenticated short-path request returned 401 and unknown tenant host returned 404.
+- No dangling Docker images remained. No business price values or products were changed for testing.
+- Authenticated visual/browser walkthrough was not available in this tool session and remains
+  for the operator. Storefront label/badge UI and load-testing are not verified by this increment.
+
+## Pricing regular prices and offers (2026-12-04)
+
+- Docker: `docker compose --env-file .env -f infra/local/compose.yaml --profile '*' build pricing`
+  passed with locked runtime dependencies. Image built; running service not replaced before migration.
+
+- From `backend/services/pricing-promotions`: `tests/run_postgres_tests.ps1 -Docker <Docker executable>`:
+  **12 passed**, one upstream Starlette TestClient deprecation warning.
+- Script used PostgreSQL 18.7 in a disposable loopback-bound container and removed the test
+  container/volumes afterwards. No application database was accessed or changed.
+- Covered regular revision/history and retry; scheduled start/end boundaries; fallback to updated
+  regular price; conflicting windows; incompatible regular revisions; offer stop; currency-explicit
+  USD/EUR flows; API missing-header 422; successful idempotent writes; four concurrent competing
+  offers with exactly one success; existing signed tenant-context routing/denial tests; quote tests.
+- `.venv/Scripts/python.exe -m ruff check src tests`: passed.
+- `.venv/Scripts/python.exe -m mypy src`: passed, 19 source files.
+- UI/BFF header fix and end-to-end browser price editing are pending the Tenant Admin increment.
+- Tenant migrations, live deployment and production load testing have not been performed.
+
 ## Dynamic Tenant Admin isolation (2026-11-23)
 
 - Identity unit/security suite: 11 passed.
@@ -199,3 +286,34 @@ Follow-up: migration `003_audit_actor` was applied with owner authorization via 
   one upstream Starlette/httpx deprecation warning.
 - The Control Plane image was rebuilt and recreated. Health/readiness returned `ok`; OpenAPI
   includes the domain purpose contract; unauthenticated domain access returned 401.
+
+## Pricing provisioning integration (2026-12-01)
+
+- Control Plane Ruff check, Ruff format check and strict MyPy passed (`26` source files).
+- Control Plane tests: `43 passed`, `5 skipped` database-integration tests, with one upstream
+  Starlette/httpx deprecation warning. The Windows bind-mount executable-bit rule was excluded.
+- Compose configuration validation passed for the Identity and Pricing profiles.
+- Alembic head is `018_pricing_service`; Control Plane health/readiness and Pricing health returned
+  `ok` after rebuild and deployment.
+- Two active tenant Pricing jobs reached `INFRASTRUCTURE_READY`; two Pricing-owned migrations and
+  runtime smoke checks passed. Runtime roles had Pricing DML and USAGE, lacked schema CREATE, and
+  lacked USAGE on other existing service schemas.
+- Two verified storefronts received distinct signed `pricing-api` contexts with different tenant,
+  database and secret-reference claims. Live resolve calls reached both empty tenant databases and
+  returned the expected `404` for unpriced random products.
+- Identity configuration sync continuously reported `storefront=2, tenant admin=2`. No project
+  dangling images remained after deployment.
+
+## Tenant Admin Pricing workspace (2026-12-04)
+
+- `corepack pnpm --filter @commerce-saas/tenant-admin typecheck` passed.
+- The optimized Next.js production build passed locally and again inside the Tenant Admin Docker
+  build, including static generation and the dynamic tenant-service proxy route.
+- The Tenant Admin image rebuilt and the container was recreated without database or volume reset.
+- Runtime dependency status was healthy/running for Keycloak, Control Plane, Identity, Catalogue,
+  Inventory, Pricing and Tenant Admin.
+- `admin.lifemac.localhost` returned HTTP `200`; an unauthenticated Pricing BFF request returned
+  `401`; the same request through an unknown tenant hostname returned `404`.
+- No commercial schedule was created automatically. Authorized creation/history interaction remains
+  a manual check using the tenant administrator's existing Keycloak session and intended prices.
+- No dangling Docker image remained after the final rebuild.

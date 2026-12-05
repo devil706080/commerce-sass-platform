@@ -1,5 +1,91 @@
 # Implementation tracker
 
+## Storefront image delivery — Media (2026-12-05)
+
+- Implemented `GET /api/v1/store/media/{asset_id}/content`, requiring signed media-api context
+  with channel=storefront. Existing admin upload/delete/read routes explicitly require tenant_admin.
+- Moved HTTP routes into `media/api/routes.py`; main composes the app. File lookups stay in the
+  service and must resolve within the tenant directory. Content responses are inline WebP with
+  nosniff and private/no-store caching. Tenant IDs are validated as UUIDs.
+- 13 tests passed, scoped Ruff lint/format passed, locked Docker build passed. Recreated Media
+  only, retaining the existing storage volume/database. No migration or new credentials.
+- Live health and both real tenant runtime database reads passed; missing/forged contexts and
+  unauthenticated admin reads were denied. No existing uploaded-image references were exposed by
+  the public catalogue, so existing product-image byte verification remains unavailable. Test-file
+  delivery and cross-tenant denial passed in isolated tests.
+- Next app increment: Storefront image proxy tied to published Catalogue references, reusable
+  image/pricing/card components and dynamic offer labels. Cart and Checkout remain separate work.
+
+## Storefront image prerequisite — Control Plane (2026-12-05)
+
+- Approved storefront broker contexts now include `media_fixture` with audience `media-api` and
+  channel `storefront`. Existing active-tenant, verified-domain and service-readiness checks remain.
+- Tenant resource references remain server-only; no tenant-specific constants, browser credentials,
+  new schema or business data were introduced. Identity/Inventory storefront contexts remain denied.
+- 48 Control Plane unit/security tests passed; scoped lint/format and strict MyPy passed. Rebuilt
+  and recreated only the Control Plane; live checks passed for both existing storefront tenants.
+- This completes only the routing prerequisite. Media still requires its storefront read endpoint;
+  Storefront card images/redesign, Cart integration and Checkout are not implemented by this change.
+- Next increment: Media read-only delivery for signed storefront context, keeping admin mutation
+  authorization intact, followed by the separate Storefront image/card increment.
+
+## Pricing runtime-role bug and offer editor fixes (2026-12-04)
+
+- Built and deployed both corrected images; live startup/authentication-denial checks passed.
+  No schema migration, privilege expansion or merchant price change was performed.
+
+- Live logs identified stop-offer HTTP 500 from SELECT FOR UPDATE requiring a privilege deliberately
+  denied to the runtime role. Removed that row lock; existing product/currency advisory locking
+  serializes writes without widening privileges.
+- Added atomic offer replacement with history preservation, idempotent retries, stale-edit rejection
+  and transaction rollback if replacement validation fails. No new migration is required.
+- Tenant Admin now edits offers directly, clears successful offer forms, shows saved regular prices
+  outside the edit form, blocks duplicate submissions and explains overlap conflicts. Reduced heavy
+  typography and refreshes offer status while the panel is open.
+- Database integration fixtures now run repository operations as restricted runtime roles rather
+  than owners. This corrects a gap in earlier cancellation verification.
+
+## Product-focused Tenant Admin pricing deployed (2026-12-04)
+
+- Regular prices are created with products; Manage now contains regular-price editing, scheduled
+  offers, cancellation and history. Removed the separate Pricing workspace and its unused styles.
+- Added short `/api/pricing/...` aliases using a shared server proxy; fixed missing forwarding of
+  `Idempotency-Key`, which caused Pricing's required-header 422 response.
+- Currency is explicit (no feature default), errors identify invalid fields, and history is paginated.
+- Applied Pricing migration 002 to both provisioned tenant schemas through their own Pricing
+  migrator roles. Runtime verified SELECT/INSERT and denied UPDATE/DELETE on offer-stop history.
+- Built and recreated only Pricing and Tenant Admin. Live Admin/health returned 200; unauthenticated
+  short-path requests returned 401; unknown-host requests returned 404. Five frontend tests passed.
+- Pending: operator's authenticated visual walkthrough, Storefront custom badge presentation,
+  central tenant currency configuration, and production capacity/pooling work.
+
+## Regular prices and scheduled offers — Pricing backend (2026-12-04)
+
+- Implemented regular-price revisions, bounded offers with merchant labels, audited offer stops,
+  automatic regular-price fallback and additive offer metadata on price resolution.
+- Preserved existing schedules and immutable quote totals. Product/currency resource locks reject
+  concurrent overlapping offers and regular-price revisions that invalidate outstanding offers.
+- Added migration 002; verified on disposable PostgreSQL only. Application tenant migrations and
+  running-container deployment have not been performed.
+- Verified 12 tests including real PostgreSQL, API contract and existing tenant-context denial;
+  Ruff and strict MyPy passed. No high-traffic capacity claim is made.
+- Pending: Tenant Admin product-focused editing and proxy header fix; Storefront badge consumption;
+  tenant-owned currency contract; production pooling and load verification.
+
+## Tenant Admin Pricing workspace (2026-12-04)
+
+- Tenant Admin now exposes a tenant-scoped Pricing workspace for MRP, selling price, effective
+  start/end dates and immutable schedule history.
+- The server-side BFF obtains the `pricing-api` context from the verified Tenant Admin hostname;
+  broker tokens and database credentials are never returned to browser code.
+- Product onboarding creates a draft first, creates the initial Pricing schedule, prepares
+  Inventory and publishes only after those steps succeed. Existing products require an active
+  price before the editor allows publication.
+- Catalogue's legacy price value is no longer presented as authoritative in Tenant Admin. Product
+  cards link to Pricing, while Storefront continues to resolve customer-visible values from the
+  Pricing service.
+- Coupon/campaign management and tenant-owned currency configuration remain separate increments.
+
 ## Dynamic Tenant Admin isolation (2026-11-23)
 
 - Tenant Admin now acts as a server-side gateway. It resolves the browser hostname through the
@@ -17,6 +103,22 @@
 - Runtime verification remains pending because Docker CLI is unavailable to this Codex process.
 
 Platform Control Plane, Phase 1B: **implemented and locally verified**. The Lifemac tenant has passed Catalogue and Inventory migration/smoke readiness and was activated through the authenticated console flow. The local control-plane exit gate is complete; production hardening and additional tenants remain outside this phase.
+
+## Pricing provisioning integration (2026-12-01)
+
+- Control Plane revision `018_pricing_service` is applied and permits `pricing` as a provisionable
+  service without storing price schedules or quotes in `platform_control`.
+- Pricing infrastructure uses the tenant's opaque database with a dedicated `pricing` schema and
+  generated runtime/migrator roles. Secrets remain references to the read-only local secret volume.
+- Signed contexts are audience-restricted to `pricing-api`; both Tenant Admin and Storefront
+  channels are allowed only for verified active domains with migrated/passed readiness.
+- Both active local tenants reached `INFRASTRUCTURE_READY`, then Pricing's own migration ran using
+  each generated migrator identity. Runtime smoke checks passed for schema usage/table DML,
+  denied schema creation, and denied access to every other existing service schema.
+- Both tenant readiness records are `MIGRATED`/`PASSED`. Live contexts resolved to different tenant
+  IDs, database names and secret references. Empty-catalogue resolution returned the expected 404.
+- The Pricing API is running at loopback-only `127.0.0.1:8060`; Control Plane and Identity sync were
+  rebuilt without resetting databases or volumes.
 
 ## Initial tenant-owner contact (2026-11-19)
 

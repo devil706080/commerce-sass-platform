@@ -14,7 +14,9 @@ SERVICE_CODES = {
     "media_fixture": "medfx",
     "identity_access": "identity",
     "cart": "cart",
+    "pricing": "pricing",
 }
+
 
 @dataclass(frozen=True)
 class DatabaseIdentity:

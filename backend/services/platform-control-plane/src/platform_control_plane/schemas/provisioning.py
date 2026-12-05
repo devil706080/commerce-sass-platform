@@ -10,6 +10,7 @@ ServiceKey = Literal[
     "media_fixture",
     "identity_access",
     "cart",
+    "pricing",
 ]
 
 

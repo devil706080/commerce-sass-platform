@@ -4,7 +4,29 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from pricing_promotions.api.schemas import QuoteRequest, ResolveRequest, ScheduleCreate
+from pricing_promotions.api.schemas import (
+    BasePriceInput,
+    OfferInput,
+    QuoteRequest,
+    ResolveRequest,
+    ScheduleCreate,
+)
+
+
+def test_regular_price_and_offer_validation() -> None:
+    values = {"product_id": uuid4(), "currency": "USD", "mrp_minor": 100, "selling_price_minor": 80}
+    assert BasePriceInput(**values).currency == "USD"
+    with pytest.raises(ValidationError):
+        BasePriceInput(**{**values, "selling_price_minor": 101})
+    now = datetime.now(UTC)
+    with pytest.raises(ValidationError):
+        OfferInput(**values, valid_from=now)
+    with pytest.raises(ValidationError):
+        OfferInput(**values, valid_from=now, valid_until=now + timedelta(hours=1), offer_label=" ")
+    offer = OfferInput(
+        **values, valid_from=now, valid_until=now + timedelta(hours=1), offer_label=" Winter offer "
+    )
+    assert offer.offer_label == "Winter offer"
 
 
 def test_schedule_rejects_invalid_money_currency_and_window() -> None:

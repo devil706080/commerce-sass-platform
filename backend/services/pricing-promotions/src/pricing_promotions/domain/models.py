@@ -18,6 +18,8 @@ class ScheduleCommand:
     selling_price_minor: int
     valid_from: datetime
     valid_until: datetime | None
+    price_kind: str = "LEGACY"
+    offer_label: str | None = None
 
 
 @dataclass(frozen=True)
@@ -39,6 +41,9 @@ class PriceSchedule:
     valid_until: datetime | None
     created_by_subject: str
     created_at: datetime
+    price_kind: str = "LEGACY"
+    offer_label: str | None = None
+    stopped_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -51,6 +56,8 @@ class PriceSnapshot:
     savings_minor: int
     discount_percent: int
     price_schedule_id: UUID
+    offer_label: str | None = None
+    offer_ends_at: datetime | None = None
 
 
 @dataclass(frozen=True)

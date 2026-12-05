@@ -169,9 +169,9 @@ services:
       KEYCLOAK_INTERNAL_URL: http://keycloak:8080
       KEYCLOAK_REALM: ${KEYCLOAK_REALM:-platform-local}
       KEYCLOAK_TENANT_ADMIN_CLIENT_ID: ${KEYCLOAK_TENANT_ADMIN_CLIENT_ID:-tenant-admin}
-      KEYCLOAK_TENANT_ADMIN_AUDIENCES: ${KEYCLOAK_TENANT_ADMIN_AUDIENCES:-identity-api,catalogue-api,media-api,inventory-api}
+      KEYCLOAK_TENANT_ADMIN_AUDIENCES: ${KEYCLOAK_TENANT_ADMIN_AUDIENCES:-identity-api,catalogue-api,media-api,inventory-api,pricing-api}
       KEYCLOAK_STOREFRONT_CLIENT_ID: ${KEYCLOAK_STOREFRONT_CLIENT_ID:-storefront}
-      KEYCLOAK_STOREFRONT_AUDIENCES: ${KEYCLOAK_STOREFRONT_AUDIENCES:-identity-api,cart-api}
+      KEYCLOAK_STOREFRONT_AUDIENCES: ${KEYCLOAK_STOREFRONT_AUDIENCES:-identity-api,cart-api,pricing-api}
       KEYCLOAK_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:?Run scripts/bootstrap_identity.py first}
       KEYCLOAK_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:?Run scripts/bootstrap_identity.py first}
       CONTROL_PLANE_INTERNAL_URL: http://platform-control:8000
@@ -259,6 +259,7 @@ services:
       CATALOGUE_API_INTERNAL_URL: http://catalogue:8010
       INVENTORY_API_INTERNAL_URL: http://inventory:8040
       MEDIA_API_INTERNAL_URL: http://media:8020
+      PRICING_API_INTERNAL_URL: http://pricing:8050
       TENANT_CONTEXT_BROKER_TOKEN: ${TENANT_CONTEXT_BROKER_TOKEN:?Run scripts/bootstrap_identity.py first}
       NEXT_PUBLIC_KEYCLOAK_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}
       NEXT_PUBLIC_KEYCLOAK_REALM: ${KEYCLOAK_REALM:-platform-local}
@@ -271,6 +272,7 @@ services:
       - catalogue
       - inventory
       - media
+      - pricing
       - platform-control
     security_opt:
       - no-new-privileges:true
@@ -314,6 +316,7 @@ services:
         NEXT_PUBLIC_KEYCLOAK_CLIENT_ID: ${KEYCLOAK_STOREFRONT_CLIENT_ID:-storefront}
     environment:
       CATALOGUE_API_INTERNAL_URL: http://catalogue:8010
+      PRICING_API_INTERNAL_URL: http://pricing:8050
       CONTROL_PLANE_INTERNAL_URL: http://platform-control:8000
       TENANT_CONTEXT_BROKER_TOKEN: ${TENANT_CONTEXT_BROKER_TOKEN:?Run scripts/bootstrap_identity.py first}
       STOREFRONT_TRUST_PROXY_HEADERS: ${STOREFRONT_TRUST_PROXY_HEADERS:-false}
@@ -325,6 +328,7 @@ services:
     depends_on:
       - keycloak
       - catalogue
+      - pricing
       - platform-control
     restart: unless-stopped
     security_opt:
@@ -352,6 +356,34 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+
+  pricing:
+    profiles: ["pricing"]
+    build:
+      context: ../../backend/services/pricing-promotions
+    environment:
+      PRICING_DB_HOST: postgres
+      PRICING_DB_PORT: 5432
+      PRICING_SCHEMA: pricing
+      PRICING_OIDC_ISSUER: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}/realms/${KEYCLOAK_REALM:-platform-local}
+      PRICING_OIDC_AUDIENCE: pricing-api
+      PRICING_OIDC_JWKS_URL: http://keycloak:8080/realms/${KEYCLOAK_REALM:-platform-local}/protocol/openid-connect/certs
+      TENANT_CONTEXT_SIGNING_SECRET: ${TENANT_CONTEXT_SIGNING_SECRET:?Run scripts/bootstrap_identity.py first}
+      PROVISIONED_SECRETS_DIR: /var/lib/platform-secrets
+    ports:
+      - "127.0.0.1:8060:8050"
+    volumes:
+      - provisioned_secrets:/var/lib/platform-secrets:ro
+    group_add:
+      - "${PROVISIONED_SECRETS_READER_GID:?Configure PROVISIONED_SECRETS_READER_GID in .env}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true

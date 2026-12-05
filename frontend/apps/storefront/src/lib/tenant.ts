@@ -109,12 +109,14 @@ export const resolveTenantBrand = cache(async (): Promise<TenantBrand> => {
   };
 });
 
-export const catalogueTenantContext = cache(async (): Promise<string> => {
+type StorefrontService = "catalogue_fixture" | "pricing";
+
+const tenantContext = cache(async (serviceKey: StorefrontService): Promise<string> => {
   const hostname = await resolveStorefrontHostname();
   const brokerToken = process.env.TENANT_CONTEXT_BROKER_TOKEN;
-  if (!brokerToken) throw new Error("Storefront Catalogue routing is not configured");
+  if (!brokerToken) throw new Error("Storefront service routing is not configured");
   const query = new URLSearchParams({
-    service_key: "catalogue_fixture",
+    service_key: serviceKey,
     channel: "storefront",
   });
   let response: Response;
@@ -131,10 +133,10 @@ export const catalogueTenantContext = cache(async (): Promise<string> => {
       },
     );
   } catch {
-    throw new Error("Storefront Catalogue routing is temporarily unavailable");
+    throw new Error("Storefront service routing is temporarily unavailable");
   }
   if (response.status === 404) notFound();
-  if (!response.ok) throw new Error("Storefront Catalogue routing is temporarily unavailable");
+  if (!response.ok) throw new Error("Storefront service routing is temporarily unavailable");
   const context = (await response.json()) as Partial<TenantContextResponse>;
   if (
     typeof context.token !== "string" ||
@@ -142,10 +144,18 @@ export const catalogueTenantContext = cache(async (): Promise<string> => {
     typeof context.expires_in !== "number" ||
     context.expires_in <= 0
   ) {
-    throw new Error("Storefront Catalogue routing returned an invalid context");
+    throw new Error("Storefront service routing returned an invalid context");
   }
   return context.token;
 });
+
+export const catalogueTenantContext = cache(
+  async (): Promise<string> => tenantContext("catalogue_fixture"),
+);
+
+export const pricingTenantContext = cache(
+  async (): Promise<string> => tenantContext("pricing"),
+);
 
 export function brandStyle(brand: TenantBrand): React.CSSProperties {
   return {

@@ -41,11 +41,20 @@ unverified, inactive and Tenant Admin hostnames return 404.
 The trusted Storefront server may request a short-lived routing token using the internal broker
 credential. Catalogue uses
 `POST /_internal/tenant-context?service_key=catalogue_fixture&channel=storefront`; Cart uses the
-same route with `service_key=cart`. The storefront channel is restricted to explicitly approved
-customer-facing services; requests for Identity, Inventory or Media contexts are denied. Cart
+same route with `service_key=cart`, Pricing uses `service_key=pricing`, and Media uses
+`service_key=media_fixture`. The storefront channel is restricted to explicitly approved
+customer-facing services; requests for Identity or Inventory contexts are denied. Cart
 context remains unavailable until Cart has migrated and smoke-checked its own provisioned schema.
 Existing Tenant Admin callers use the default `channel=tenant_admin`. Browser code never receives
 the broker credential or tenant database routing metadata.
+
+Media contexts are short-lived, audience-scoped (`media-api`) and carry `channel=storefront`.
+They require the same active tenant, verified storefront hostname and migrated/smoke-passed
+service readiness as all other contexts. This is an internal routing prerequisite, not permission
+for a browser to upload/delete/read arbitrary files. The Media service must enforce its separate
+storefront read contract; its current admin-only endpoint remains protected. Storefront artwork
+must be limited to image references of published products through the Catalogue API. No service
+receives another service's credentials, and no raw routing context belongs in browser image URLs.
 
 Identity can synchronize Keycloak redirect origins from the broker-protected
 `GET /_internal/storefront-domains`, which returns only verified storefront hostnames belonging to
@@ -112,6 +121,15 @@ tenant-database metadata, dedicated schema/roles and secret reference. Its signe
 audience-restricted to `cart-api`. Cart owns the tables and migration process; the Control Plane
 does not embed Cart SQL or mark Cart ready before the owning service reports successful migration
 and smoke validation.
+
+## Pricing infrastructure boundary
+
+The Control Plane recognizes `pricing` as a provisionable tenant service and creates only its
+opaque tenant-database metadata, dedicated `pricing` schema, runtime/migrator roles and local
+secret reference. Signed contexts are restricted to the `pricing-api` audience and are available
+through Tenant Admin and Storefront channels only after Pricing reports migration and smoke
+readiness. Pricing owns its tables, migrations, price schedules and immutable quotes; none of
+those records are stored in `platform_control`.
 
 ## Security invariants
 - Tenant context derived from trusted ingress + verified domain lookup.

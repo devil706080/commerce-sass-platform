@@ -10,7 +10,7 @@ import { useTenantBrand } from "@/features/tenant/TenantBrandProvider";
 import { getKeycloak } from "@/lib/keycloak";
 
 type View = "dashboard" | "products" | "categories" | "inventory";
-const navigation: { id: View; label: string; icon: "chart" | "box" | "tag" | "grid" }[] = [
+const navigation: { id: View; label: string; icon: "chart" | "box" | "tag" | "money" | "grid" }[] = [
   { id: "dashboard", label: "Dashboard", icon: "chart" },
   { id: "products", label: "Products", icon: "box" },
   { id: "categories", label: "Categories", icon: "tag" },

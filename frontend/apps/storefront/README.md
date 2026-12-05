@@ -18,15 +18,18 @@ only on the internal Storefront-to-Catalogue request and is never returned to th
 The storefront reads public categories from the Catalogue API. A category is
 customer-visible only when at least one published product is assigned to it;
 empty and draft-only categories are intentionally hidden. The current catalogue
-contract supplies published product identity, content and base price. Public
-image, availability and promotion contracts remain backend follow-up work; the
-storefront does not fabricate those values.
+contract supplies published product identity and content. Active MRP and selling
+prices come from the tenant-scoped Pricing API. The UI displays the service-provided
+savings and discount percentage; it does not calculate or invent commercial values.
+Public media, availability and cart contracts remain follow-up work, so the storefront
+does not fabricate images, stock or cart behavior.
 
 ## Environment
 
 | Variable | Purpose |
 | --- | --- |
 | `CATALOGUE_API_INTERNAL_URL` | Server-only Catalogue service base URL |
+| `PRICING_API_INTERNAL_URL` | Server-only Pricing service base URL |
 | `CONTROL_PLANE_INTERNAL_URL` | Server-only Control Plane URL for verified tenant-domain resolution |
 | `TENANT_CONTEXT_BROKER_TOKEN` | Server-only credential used to request short-lived Catalogue context; never expose with `NEXT_PUBLIC_` |
 | `STOREFRONT_TRUST_PROXY_HEADERS` | Set to `true` only behind an ingress that strips and rewrites forwarded-host headers; local development uses the normal `Host` header |

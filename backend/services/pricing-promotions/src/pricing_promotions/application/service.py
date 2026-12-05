@@ -12,7 +12,7 @@ from pricing_promotions.domain.models import (
     ScheduleCommand,
     discount_values,
 )
-from pricing_promotions.errors import PriceNotFound
+from pricing_promotions.errors import PriceNotFound, PricingConflict
 
 
 class PricingService:
@@ -29,7 +29,47 @@ class PricingService:
         subject: str,
     ) -> PriceSchedule:
         discount_values(command.mrp_minor, command.selling_price_minor)
+        if command.price_kind == "BASE" and command.valid_until is not None:
+            raise PricingConflict("Regular prices cannot expire")
+        if command.price_kind == "OFFER":
+            if command.valid_until is None:
+                raise PricingConflict("An offer must have an end date")
+            if command.valid_until <= command.valid_from:
+                raise PricingConflict("Offer end must follow its start")
         return self.repository.create_schedule(
+            command,
+            idempotency_key=idempotency_key,
+            request_hash=request_hash,
+            subject=subject,
+        )
+
+    def stop_offer(
+        self,
+        schedule_id: UUID,
+        *,
+        idempotency_key: str,
+        subject: str,
+    ) -> PriceSchedule:
+        return self.repository.stop_offer(
+            schedule_id, idempotency_key=idempotency_key, subject=subject
+        )
+
+    def replace_offer(
+        self,
+        schedule_id: UUID,
+        command: ScheduleCommand,
+        *,
+        idempotency_key: str,
+        request_hash: str,
+        subject: str,
+    ) -> PriceSchedule:
+        discount_values(command.mrp_minor, command.selling_price_minor)
+        if command.price_kind != "OFFER" or command.valid_until is None:
+            raise PricingConflict("An edited offer requires a bounded offer period")
+        if command.valid_until <= command.valid_from:
+            raise PricingConflict("Offer end must follow its start")
+        return self.repository.replace_offer(
+            schedule_id,
             command,
             idempotency_key=idempotency_key,
             request_hash=request_hash,
@@ -78,6 +118,8 @@ class PricingService:
                     savings_minor=savings,
                     discount_percent=percentage,
                     price_schedule_id=schedule.id,
+                    offer_label=schedule.offer_label if schedule.price_kind == "OFFER" else None,
+                    offer_ends_at=schedule.valid_until if schedule.price_kind == "OFFER" else None,
                 )
             )
         return tuple(snapshots)

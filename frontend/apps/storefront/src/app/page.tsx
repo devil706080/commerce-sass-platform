@@ -2,19 +2,28 @@ import Link from "next/link";
 import { Icon } from "@/components/Icon";
 import { ProductCard } from "@/components/ProductCard";
 import { CatalogueUnavailableError, listCategories, listProducts } from "@/lib/catalogue";
+import { pricesForProducts, PricingUnavailableError } from "@/lib/pricing";
 import { resolveTenantBrand } from "@/lib/tenant";
-import type { CatalogueCategory, CatalogueProduct } from "@/lib/types";
+import type { CatalogueCategory, CatalogueProduct, ProductPrice } from "@/lib/types";
 
 export default async function HomePage() {
   const brand = await resolveTenantBrand();
   let products: CatalogueProduct[] = [];
   let categories: CatalogueCategory[] = [];
   let catalogueError = false;
+  let prices = new Map<string, ProductPrice>();
   try {
     [products, categories] = await Promise.all([listProducts(undefined, 8), listCategories()]);
   } catch (error) {
     if (!(error instanceof CatalogueUnavailableError)) throw error;
     catalogueError = true;
+  }
+  if (products.length > 0) {
+    try {
+      prices = await pricesForProducts(products);
+    } catch (error) {
+      if (!(error instanceof PricingUnavailableError)) throw error;
+    }
   }
 
   return (
@@ -61,7 +70,7 @@ export default async function HomePage() {
       <section className="section section-tint">
         <div className="shell">
           <div className="section-heading"><div><p className="eyebrow">LIVE CATALOGUE</p><h2>Featured essentials</h2><p>Published products available from this store.</p></div><Link href="/products">Browse catalogue <Icon name="arrow" /></Link></div>
-          {catalogueError ? <CatalogueState title="We could not reach the catalogue" text="The store is temporarily unable to load products. Please try again shortly." /> : products.length === 0 ? <CatalogueState title="New products are on their way" text="This store has no published products yet." /> : <div className="product-grid">{products.map((product) => <ProductCard key={product.id} product={product} />)}</div>}
+          {catalogueError ? <CatalogueState title="We could not reach the catalogue" text="The store is temporarily unable to load products. Please try again shortly." /> : products.length === 0 ? <CatalogueState title="New products are on their way" text="This store has no published products yet." /> : <div className="product-grid">{products.map((product) => <ProductCard key={product.id} product={product} price={prices.get(product.id) ?? null} />)}</div>}
         </div>
       </section>
 

@@ -3,6 +3,15 @@
 import Keycloak from "keycloak-js";
 import { FormEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
+import {
+  canRequestProvisioning,
+  defaultProvisioningServices,
+  ProvisioningServiceKey,
+  provisioningServiceName,
+  provisioningServiceKeys,
+  servicePresentation,
+} from "./provisioningServices";
+
 type TenantStatus = "PENDING" | "PROVISIONING" | "ACTIVE" | "FAILED" | "DELETION_REQUESTED";
 type Tenant = {
   id: string;
@@ -26,13 +35,6 @@ type TenantDomain = {
   verified_at: string | null;
   created_at: string;
   updated_at: string;
-};
-
-const servicePresentation: Record<string, { name: string; description: string }> = {
-  identity_access: { name: "Identity & Access", description: "Tenant owner and staff memberships" },
-  catalogue_fixture: { name: "Catalogue", description: "Products and categories" },
-  inventory_fixture: { name: "Inventory", description: "Stock and availability" },
-  media_fixture: { name: "Media", description: "Secure product image storage" },
 };
 
 const keycloak = new Keycloak({
@@ -98,7 +100,9 @@ export default function ConsoleApp() {
   const [contactTarget, setContactTarget] = useState<Tenant | null>(null);
   const [contactEmail, setContactEmail] = useState("");
   const [contactSaving, setContactSaving] = useState(false);
-  const [provisionServices, setProvisionServices] = useState<string[]>(["identity_access", "catalogue_fixture", "inventory_fixture", "media_fixture"]);
+  const [provisionServices, setProvisionServices] = useState<ProvisioningServiceKey[]>([
+    ...defaultProvisioningServices,
+  ]);
   const [provisioning, setProvisioning] = useState(false);
   const [confirmName, setConfirmName] = useState("");
   const [notice, setNotice] = useState<Notice>(null);
@@ -377,6 +381,11 @@ export default function ConsoleApp() {
     setDeleteTarget(tenant);
   }
 
+  function openProvisioning(tenant: Tenant) {
+    setProvisionServices([...defaultProvisioningServices]);
+    setProvisionTarget(tenant);
+  }
+
   async function startProvisioning() {
     if (!provisionTarget || provisionServices.length === 0) return;
     setProvisioning(true);
@@ -456,7 +465,7 @@ export default function ConsoleApp() {
       {view === "provisioning" && <section className="registry-card provisioning-dashboard">
         <div className="registry-toolbar"><label className="tenant-selector">Tenant<select value={selectedProvisionTenant ?? ""} onChange={(event) => void loadProvisioning(event.target.value)}><option value="" disabled>Select tenant</option>{tenants.map((tenant) => <option key={tenant.id} value={tenant.id}>{tenant.display_name}</option>)}</select></label></div>
         <div className="provisioning-summary"><strong>{tenants.find((tenant) => tenant.id === selectedProvisionTenant)?.display_name ?? "Select a tenant"}</strong><span>{serviceDatabases.length} schema records</span>{selectedProvisionTenant && tenants.find((tenant) => tenant.id === selectedProvisionTenant)?.status === "PROVISIONING" && <button className="primary-button compact" title={jobs.every((job) => job.status === "INFRASTRUCTURE_READY") ? "Check activation readiness" : "Wait for every provisioning job to complete"} disabled={!jobs.length || !jobs.every((job) => job.status === "INFRASTRUCTURE_READY")} onClick={() => void activateTenant()}>Activate when ready</button>}</div>
-        <div className="job-list">{jobs.map((job) => <article className="job-card" key={job.id}><div><strong>{servicePresentation[job.service_key]?.name ?? job.service_key}</strong><small>Attempt {job.attempt_count}</small></div><StatusPill status={job.status === "INFRASTRUCTURE_READY" ? "PROVISIONING" : job.status === "FAILED" ? "FAILED" : "PROVISIONING"}/><span className="job-state">{job.status === "INFRASTRUCTURE_READY" ? serviceDatabases.find((item) => item.service_key === job.service_key)?.schema_name ?? "Schema ready" : job.error_code ?? job.status}</span>{job.status === "FAILED" && <button className="secondary-button compact" onClick={() => void retryJob(job)}>Retry</button>}</article>)}{jobs.length === 0 && <div className="empty-state"><h3>No provisioning jobs</h3><p>Select a tenant and start provisioning from the Tenants view.</p></div>}</div>
+        <div className="job-list">{jobs.map((job) => <article className="job-card" key={job.id}><div><strong>{provisioningServiceName(job.service_key)}</strong><small>Attempt {job.attempt_count}</small></div><StatusPill status={job.status === "INFRASTRUCTURE_READY" ? "PROVISIONING" : job.status === "FAILED" ? "FAILED" : "PROVISIONING"}/><span className="job-state">{job.status === "INFRASTRUCTURE_READY" ? serviceDatabases.find((item) => item.service_key === job.service_key)?.schema_name ?? "Schema ready" : job.error_code ?? job.status}</span>{job.status === "FAILED" && <button className="secondary-button compact" onClick={() => void retryJob(job)}>Retry</button>}</article>)}{jobs.length === 0 && <div className="empty-state"><h3>No provisioning jobs</h3><p>Select a tenant and start provisioning from the Tenants view.</p></div>}</div>
       </section>}
 
       {view === "domains" && <section className="registry-card domain-dashboard">
@@ -492,7 +501,7 @@ export default function ConsoleApp() {
                 <td data-label="Status"><StatusPill status={tenant.status}/></td>
                 <td data-label="Created"><span className="date-value">{new Intl.DateTimeFormat("en", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(tenant.created_at))}</span></td>
                 <td data-label="Tenant ID"><button className="copy-id" title="Copy tenant ID" onClick={() => { void navigator.clipboard.writeText(tenant.id); setNotice({ tone: "info", message: "Tenant ID copied" }); }}><code>{tenant.id.slice(0, 8)}...{tenant.id.slice(-4)}</code><Icon name="copy" size={14}/></button></td>
-                <td className="actions"><button className="secondary-button compact" disabled={tenant.status === "DELETION_REQUESTED"} title="Set initial tenant administrator" onClick={() => openOwnerContact(tenant)}><Icon name="tenants" size={15}/><span>Owner</span></button><button className="secondary-button compact" title="Edit tenant branding" onClick={() => void openBranding(tenant)}><Icon name="shield" size={15}/><span>Branding</span></button><button className="secondary-button compact" disabled={tenant.status === "DELETION_REQUESTED"} title="Manage tenant domains" onClick={() => openDomains(tenant)}><Icon name="domain" size={15}/><span>Domain</span></button><button className="secondary-button compact" disabled={tenant.status !== "PENDING" || !tenant.initial_owner_email} title={!tenant.initial_owner_email ? "Add the initial administrator before provisioning" : "Start tenant provisioning"} onClick={() => setProvisionTarget(tenant)}><Icon name="grid" size={15}/><span>Provision</span></button><button className="danger-action" disabled={tenant.status !== "PENDING"} title={tenant.status === "PENDING" ? "Request tenant deletion" : tenant.status === "DELETION_REQUESTED" ? "Deletion already requested" : "Final offboarding requires the protected retention workflow"} onClick={() => openDelete(tenant)}><Icon name="trash" size={16}/><span>Request deletion</span></button></td>
+                <td className="actions"><button className="secondary-button compact" disabled={tenant.status === "DELETION_REQUESTED"} title="Set initial tenant administrator" onClick={() => openOwnerContact(tenant)}><Icon name="tenants" size={15}/><span>Owner</span></button><button className="secondary-button compact" title="Edit tenant branding" onClick={() => void openBranding(tenant)}><Icon name="shield" size={15}/><span>Branding</span></button><button className="secondary-button compact" disabled={tenant.status === "DELETION_REQUESTED"} title="Manage tenant domains" onClick={() => openDomains(tenant)}><Icon name="domain" size={15}/><span>Domain</span></button><button className="secondary-button compact" disabled={!canRequestProvisioning(tenant.status) || !tenant.initial_owner_email} title={!tenant.initial_owner_email ? "Add the initial administrator before provisioning" : canRequestProvisioning(tenant.status) ? "Prepare or enable tenant services" : "This tenant cannot be provisioned in its current state"} onClick={() => openProvisioning(tenant)}><Icon name="grid" size={15}/><span>{tenant.status === "ACTIVE" ? "Services" : "Provision"}</span></button><button className="danger-action" disabled={tenant.status !== "PENDING"} title={tenant.status === "PENDING" ? "Request tenant deletion" : tenant.status === "DELETION_REQUESTED" ? "Deletion already requested" : "Final offboarding requires the protected retention workflow"} onClick={() => openDelete(tenant)}><Icon name="trash" size={16}/><span>Request deletion</span></button></td>
               </tr>)}
             </tbody>
           </table>
@@ -528,8 +537,8 @@ export default function ConsoleApp() {
       <section className="modal" role="dialog" aria-modal="true" aria-labelledby="provision-title">
         <button className="modal-close" aria-label="Close" onClick={() => setProvisionTarget(null)}><Icon name="close"/></button>
         <span className="modal-icon create"><Icon name="grid" size={24}/></span><p className="overline">Tenant provisioning</p><h2 id="provision-title">Prepare {provisionTarget.display_name}</h2>
-        <p>Choose the services to prepare. Each service receives its own schema inside one tenant database.</p>
-        {(["identity_access", "catalogue_fixture", "inventory_fixture", "media_fixture"] as const).map((service) => <label className="service-option" key={service}><input type="checkbox" checked={provisionServices.includes(service)} onChange={() => setProvisionServices((current) => current.includes(service) ? current.filter((item) => item !== service) : [...current, service])}/><span><strong>{servicePresentation[service].name}</strong><small>{servicePresentation[service].description}</small></span></label>)}
+        <p>Choose the services to prepare. Each service receives isolated roles and its own schema inside the tenant database. Existing service requests are safely reused.</p>
+        {provisioningServiceKeys.map((service) => <label className="service-option" key={service}><input type="checkbox" checked={provisionServices.includes(service)} onChange={() => setProvisionServices((current) => current.includes(service) ? current.filter((item) => item !== service) : [...current, service])}/><span><strong>{servicePresentation[service].name}</strong><small>{servicePresentation[service].description}</small></span></label>)}
         <div className="modal-actions"><button className="secondary-button" onClick={() => setProvisionTarget(null)}>Cancel</button><button className="primary-button" disabled={provisioning || provisionServices.length === 0} onClick={startProvisioning}>{provisioning ? "Starting..." : "Start provisioning"}</button></div>
       </section>
     </div>}

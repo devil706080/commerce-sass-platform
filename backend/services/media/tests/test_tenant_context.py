@@ -1,12 +1,12 @@
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Annotated
 from uuid import uuid4
 
 import jwt
 from fastapi import Depends, FastAPI, Request
 from fastapi.testclient import TestClient
-
 from media.auth import require_tenant_context
 from media.config import Settings
 
@@ -23,6 +23,7 @@ def context_token(tenant_id: str, database_name: str, secret_name: str) -> str:
             "exp": now + timedelta(minutes=1),
             "tenant_id": tenant_id,
             "hostname": f"admin.{tenant_id}.localhost",
+            "channel": "tenant_admin",
             "database_name": database_name,
             "schema_name": "medfx",
             "runtime_role": f"{database_name}_medfx_rt",
@@ -51,9 +52,13 @@ def app(tmp_path: Path) -> FastAPI:
     )
 
     @application.get("/checked")
-    def checked(request: Request, _context=Depends(require_tenant_context)) -> dict[str, str]:
+    def checked(
+        request: Request, _context: Annotated[None, Depends(require_tenant_context)]
+    ) -> dict[str, str]:
         return {
-            "database_name": request.state.tenant_settings.database_url.rsplit("/", 1)[1],
+            "database_name": request.state.tenant_settings.database_url.rsplit("/", 1)[
+                1
+            ],
             "storage_root": request.state.tenant_settings.storage_root.name,
         }
 

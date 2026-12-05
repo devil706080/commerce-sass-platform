@@ -1,6 +1,11 @@
 .admin-sidebar {
   background: linear-gradient(165deg, var(--brand-dark), color-mix(in srgb, var(--brand-dark) 78%, #07141e));
 }
+.admin-shell h1, .admin-shell h2, .admin-shell h3, .admin-shell h4 { font-weight: 600; }
+.admin-shell .admin-form label { font-size: 14px; font-weight: 500; }
+.admin-shell input, .admin-shell textarea, .admin-shell select { font-weight: 400; }
+.admin-shell input::placeholder, .admin-shell textarea::placeholder { font-weight: 400; color: var(--muted); opacity: .8; }
+.admin-shell .primary-button, .admin-shell .secondary-button, .admin-shell .table-action, .admin-shell .danger-button { font-weight: 600; }
 .sidebar-brand .admin-mark { color: var(--brand-dark); background: var(--mint); }
 .sidebar-brand small,
 .admin-sidebar nav button,
@@ -74,11 +79,46 @@
 .product-card-copy h3 { margin: 0; font-size: 17px; }
 .product-card-copy > small { color: var(--muted); }
 .product-card-copy > strong { font-size: 17px; }
-.card-actions { display: flex; gap: 8px; margin-top: 6px; }
-.card-actions button { flex: 1; }
+.pricing-managed { color: var(--brand); font-size: 12px; font-weight: 800; }
+.card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.card-actions button { flex: 1 1 90px; }
 .danger-button { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 13px; border: 1px solid #efc8ca; border-radius: 10px; color: var(--danger); background: #fff7f7; font-size: 12px; font-weight: 800; }
 .danger-button:hover { background: #ffeded; }
 .category-edit { grid-column: 2; justify-self: start; }
+
+.product-pricing-section { margin-top: 24px; padding: 22px; border: 1px solid var(--line); border-radius: 16px; background: color-mix(in srgb, var(--brand) 3%, white); }
+.pricing-section-heading h3 { margin: 4px 0 8px; font-size: 22px; }
+.pricing-section-heading p, .offer-section-heading p { color: var(--muted); font-size: 14px; line-height: 1.5; }
+.product-pricing-section .banner { margin: 14px 0; font-size: 14px; }
+.product-price-form { display: block; }
+.product-price-form .pricing-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; padding: 18px; background: white; }
+.pricing-fields legend { padding: 0 7px; font-size: 16px; font-weight: 700; }
+.pricing-fields label { font-size: 14px; }
+.pricing-fields label { font-weight: 500; }
+.pricing-fields input { font-weight: 400; font-size: 16px; }
+.saved-regular-price { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 18px; margin: 18px 0; border: 1px solid var(--line); border-radius: 12px; background: white; }
+.saved-regular-price > div { display: grid; gap: 6px; }
+.saved-regular-price span { color: var(--muted); font-size: 14px; }
+.saved-regular-price strong { font-size: 24px; font-weight: 600; }
+.saved-regular-price small { font-size: 14px; color: var(--muted); }
+.product-offer-list .offer-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.product-offer-list strong { font-weight: 600; }
+.pricing-fields small { font-size: 12px; font-weight: 400; color: var(--muted); }
+.pricing-fields > button { justify-self: start; grid-column: 1 / -1; }
+.pricing-fields > .form-help { grid-column: 1 / -1; font-size: 14px; }
+.product-price-form .offer-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.offer-section-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; margin-top: 24px; }
+.offer-section-heading h4 { margin: 0; font-size: 18px; }
+.product-offer-list { display: grid; gap: 10px; margin: 18px 0; }
+.product-offer-list article { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: white; }
+.product-offer-list article > div { display: grid; gap: 6px; }
+.product-offer-list span { font-size: 14px; }
+.product-offer-list small { color: var(--muted); font-size: 12px; }
+.price-history summary { cursor: pointer; padding: 12px 0; font-size: 14px; font-weight: 700; }
+.product-regular-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 10px 0; }
+.product-regular-price > small { flex-basis: 100%; }
+.product-regular-price > strong { font-size: 20px; }
+.product-regular-price > s { color: var(--muted); font-size: 14px; }
 
 .simple-inventory { display: grid; gap: 22px; }
 .simple-inventory .banner { margin: 0; }
@@ -198,4 +238,6 @@
   .filter-pills button { flex: 1 0 auto; }
   .advanced-batch { grid-template-columns: 1fr 1fr; }
   .advanced-batch div { grid-column: 1 / -1; }
+  .product-price-form .pricing-fields { grid-template-columns: 1fr; }
+  .product-pricing-section { padding: 14px; }
 }

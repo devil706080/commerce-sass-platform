@@ -1,11 +1,14 @@
 import hashlib
 import json
+from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 
 from pricing_promotions.api.schemas import (
+    BasePriceInput,
+    OfferInput,
     PriceSnapshotResponse,
     QuoteRequest,
     QuoteResponse,
@@ -37,6 +40,94 @@ def _service(context: TenantRequestContext) -> PricingService:
         PostgresPricingRepository(context.settings),
         quote_ttl_seconds=context.settings.quote_ttl_seconds,
     )
+
+
+@router.put("/base-prices", response_model=ScheduleResponse)
+def set_base_price(
+    payload: BasePriceInput,
+    idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_length=160)],
+    context: Annotated[TenantRequestContext, Depends(require_admin_context)],
+    principal: Annotated[AdminPrincipal, Depends(require_admin)],
+) -> ScheduleResponse:
+    try:
+        schedule = _service(context).create_schedule(
+            ScheduleCommand(
+                **payload.model_dump(),
+                valid_from=datetime.now(UTC),
+                valid_until=None,
+                price_kind="BASE",
+            ),
+            idempotency_key=idempotency_key,
+            request_hash=_hash({"operation": "base", **payload.model_dump(mode="json")}),
+            subject=principal.subject,
+        )
+    except PricingConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    return ScheduleResponse.model_validate(schedule)
+
+
+@router.post("/offers", response_model=ScheduleResponse)
+def create_offer(
+    payload: OfferInput,
+    idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_length=160)],
+    context: Annotated[TenantRequestContext, Depends(require_admin_context)],
+    principal: Annotated[AdminPrincipal, Depends(require_admin)],
+) -> ScheduleResponse:
+    try:
+        schedule = _service(context).create_schedule(
+            ScheduleCommand(**payload.model_dump(), price_kind="OFFER"),
+            idempotency_key=idempotency_key,
+            request_hash=_hash({"operation": "offer", **payload.model_dump(mode="json")}),
+            subject=principal.subject,
+        )
+    except PricingConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    return ScheduleResponse.model_validate(schedule)
+
+
+@router.post("/offers/{offer_id}/stop", response_model=ScheduleResponse)
+def stop_offer(
+    offer_id: UUID,
+    idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_length=160)],
+    context: Annotated[TenantRequestContext, Depends(require_admin_context)],
+    principal: Annotated[AdminPrincipal, Depends(require_admin)],
+) -> ScheduleResponse:
+    try:
+        schedule = _service(context).stop_offer(
+            offer_id,
+            idempotency_key=idempotency_key,
+            subject=principal.subject,
+        )
+    except PricingConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    return ScheduleResponse.model_validate(schedule)
+
+
+@router.put("/offers/{offer_id}", response_model=ScheduleResponse)
+def edit_offer(
+    offer_id: UUID,
+    payload: OfferInput,
+    idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_length=160)],
+    context: Annotated[TenantRequestContext, Depends(require_admin_context)],
+    principal: Annotated[AdminPrincipal, Depends(require_admin)],
+) -> ScheduleResponse:
+    try:
+        schedule = _service(context).replace_offer(
+            offer_id,
+            ScheduleCommand(**payload.model_dump(), price_kind="OFFER"),
+            idempotency_key=idempotency_key,
+            request_hash=_hash(
+                {
+                    "operation": "edit-offer",
+                    "offer_id": str(offer_id),
+                    **payload.model_dump(mode="json"),
+                }
+            ),
+            subject=principal.subject,
+        )
+    except PricingConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    return ScheduleResponse.model_validate(schedule)
 
 
 @router.post("/prices", response_model=ScheduleResponse)

@@ -2,6 +2,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import jwt
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
@@ -11,6 +12,7 @@ from platform_control_plane.dependencies.database import get_session
 
 BROKER_TOKEN = "test-only-broker-token"
 SIGNING_SECRET = "test-only-signing-secret-at-least-32-bytes"
+MEDIA_TENANT_IDS = {"tenant-a.localhost": uuid4(), "tenant-b.localhost": uuid4()}
 
 
 class Result:
@@ -32,6 +34,31 @@ class Result:
 
 class TenantSession:
     def execute(self, _statement, parameters=None):
+        if parameters and parameters.get("service") == "media_fixture":
+            statement = str(_statement)
+            for required in (
+                "d.verification_status='VERIFIED'",
+                "t.status='ACTIVE'",
+                "s.status='INFRASTRUCTURE_READY'",
+                "r.migration_status='MIGRATED'",
+                "r.smoke_status='PASSED'",
+            ):
+                assert required in statement
+            hostname = parameters["hostname"]
+            if parameters["purpose"] != "STOREFRONT" or hostname not in MEDIA_TENANT_IDS:
+                return Result(None)
+            tenant_id = MEDIA_TENANT_IDS[hostname]
+            return Result(
+                {
+                    "tenant_id": tenant_id,
+                    "hostname": hostname,
+                    "database_name": f"t_{tenant_id.hex}",
+                    "schema_name": "medfx",
+                    "runtime_role": f"t_{tenant_id.hex}_medfx_rt",
+                    "secret_reference": f"local-volume://{tenant_id}.json",
+                    "initial_owner_email": "private-owner@example.test",
+                }
+            )
         if parameters == {"purpose": "TENANT_ADMIN"}:
             return Result(["admin.tenant-a.localhost", "admin.tenant-b.localhost"])
         if parameters == {"purpose": "STOREFRONT"}:
@@ -51,14 +78,31 @@ class TenantSession:
             "service": "cart",
             "purpose": "STOREFRONT",
         }
-        if parameters not in (allowed, storefront, storefront_cart):
+        admin_pricing = {
+            "hostname": "admin.tenant-a.localhost",
+            "service": "pricing",
+            "purpose": "TENANT_ADMIN",
+        }
+        storefront_pricing = {
+            "hostname": "tenant-a.localhost",
+            "service": "pricing",
+            "purpose": "STOREFRONT",
+        }
+        if parameters not in (
+            allowed,
+            storefront,
+            storefront_cart,
+            admin_pricing,
+            storefront_pricing,
+        ):
             return Result(None)
+        schema_name = "pricing" if parameters["service"] == "pricing" else "catfx"
         return Result(
             {
                 "tenant_id": uuid4(),
                 "hostname": parameters["hostname"],
                 "database_name": "tenant_a",
-                "schema_name": "catfx",
+                "schema_name": schema_name,
                 "runtime_role": "tenant_a_catfx_rt",
                 "secret_reference": "local-volume://tenant-a.json",
             }
@@ -128,6 +172,10 @@ def test_storefront_context_is_limited_to_customer_facing_services():
             "/_internal/tenant-context?service_key=cart&channel=storefront",
             headers=headers,
         )
+        pricing = client.post(
+            "/_internal/tenant-context?service_key=pricing&channel=storefront",
+            headers=headers,
+        )
     assert allowed.status_code == 200
     claims = jwt.decode(
         allowed.json()["token"],
@@ -146,7 +194,38 @@ def test_storefront_context_is_limited_to_customer_facing_services():
         issuer="platform-control-plane",
     )
     assert cart_claims["hostname"] == "tenant-a.localhost"
+    pricing_claims = jwt.decode(
+        pricing.json()["token"],
+        SIGNING_SECRET,
+        algorithms=["HS256"],
+        audience="pricing-api",
+        issuer="platform-control-plane",
+    )
+    assert pricing_claims["schema_name"] == "pricing"
+    assert pricing_claims["channel"] == "storefront"
     assert denied.status_code == 403
+
+
+def test_pricing_admin_context_is_audience_and_channel_scoped():
+    with TestClient(app()) as client:
+        response = client.post(
+            "/_internal/tenant-context?service_key=pricing",
+            headers={
+                "Authorization": f"Bearer {BROKER_TOKEN}",
+                "X-Forwarded-Host": "admin.tenant-a.localhost:3001",
+            },
+        )
+    assert response.status_code == 200
+    claims = jwt.decode(
+        response.json()["token"],
+        SIGNING_SECRET,
+        algorithms=["HS256"],
+        audience="pricing-api",
+        issuer="platform-control-plane",
+    )
+    assert claims["schema_name"] == "pricing"
+    assert claims["channel"] == "tenant_admin"
+    assert "password" not in claims
 
 
 def test_verified_admin_domains_are_available_only_to_internal_sync():
@@ -169,3 +248,50 @@ def test_verified_storefront_domains_are_available_only_to_internal_sync():
         )
     assert denied.status_code == 401
     assert allowed.json() == {"hostnames": ["tenant-a.localhost", "tenant-b.localhost"]}
+
+
+def test_storefront_media_contexts_remain_tenant_and_audience_scoped():
+    contexts = []
+    with TestClient(app()) as client:
+        for hostname, tenant_id in MEDIA_TENANT_IDS.items():
+            response = client.post(
+                "/_internal/tenant-context?service_key=media_fixture&channel=storefront",
+                headers={"Authorization": f"Bearer {BROKER_TOKEN}", "X-Forwarded-Host": hostname},
+            )
+            assert response.status_code == 200
+            token = response.json()["token"]
+            claims = jwt.decode(
+                token,
+                SIGNING_SECRET,
+                algorithms=["HS256"],
+                audience="media-api",
+                issuer="platform-control-plane",
+            )
+            assert claims["tenant_id"] == str(tenant_id)
+            assert claims["hostname"] == hostname
+            assert claims["channel"] == "storefront"
+            assert claims["exp"] - claims["iat"] == 60
+            assert "password" not in claims and "initial_owner_email" not in claims
+            with pytest.raises(jwt.InvalidAudienceError):
+                jwt.decode(token, SIGNING_SECRET, algorithms=["HS256"], audience="catalogue-api")
+            contexts.append(claims)
+    assert contexts[0]["database_name"] != contexts[1]["database_name"]
+    assert contexts[0]["secret_reference"] != contexts[1]["secret_reference"]
+
+
+@pytest.mark.parametrize(
+    "hostname,broker,expected",
+    [
+        ("tenant-a.localhost", "", 401),
+        ("tenant-a.localhost", "incorrect-broker", 401),
+        ("unknown.localhost", BROKER_TOKEN, 404),
+        ("admin.tenant-a.localhost", BROKER_TOKEN, 404),
+    ],
+)
+def test_storefront_media_denies_untrusted_broker_and_unmapped_hosts(hostname, broker, expected):
+    with TestClient(app()) as client:
+        response = client.post(
+            "/_internal/tenant-context?service_key=media_fixture&channel=storefront",
+            headers={"Authorization": f"Bearer {broker}", "X-Forwarded-Host": hostname},
+        )
+    assert response.status_code == expected
