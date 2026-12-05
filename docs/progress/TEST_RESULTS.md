@@ -1,5 +1,19 @@
 # Test results
 
+## Local Day 2 Cart rollout
+
+- The existing provisioner created dedicated Cart schemas and roles for two active local tenants.
+- Cart migration 001 ran using each tenant's Cart migrator. Both runtime roles passed
+  transaction-rolled-back cart and line CRUD checks. Neither role can create schemas, create
+  roles or databases, use temporary tables, access other service schemas, or connect to the
+  other tenant database. Both readiness records were updated after verification.
+- The Storefront cart page and empty cart API returned HTTP 200 under both verified hostnames.
+  Live add, duplicate retry, update and remove succeeded on a published Lifemac product.
+  Cross-origin writes returned 403, and presenting the Lifemac cart cookie on LLP exposed
+  no Cart lines. Test line removal left the smoke cart empty.
+- The existing local Storefront was recreated with Cart enabled through a shell override.
+  The local `.env` remains unchanged. Browser interaction was not tested in this run.
+
 ## Storefront cards and local startup
 
 - From `frontend/apps/storefront`, `node tests/product-image.test.cjs`: 3 passed.

@@ -42,6 +42,8 @@ def request_context(
     try:
         claims = jwt.decode(tenant_context, settings.tenant_context_signing_secret, algorithms=["HS256"], audience="cart-api", issuer="platform-control-plane", options={"require": ["exp", "iat", "tenant_id", "hostname", "database_name", "schema_name", "runtime_role", "secret_reference"]})
         reference = str(claims["secret_reference"])
+        if claims.get("channel") != "storefront":
+            raise HTTPException(status_code=403, detail="Storefront context required")
         filename = reference.removeprefix("local-volume://")
         if not reference.startswith("local-volume://") or Path(filename).name != filename:
             raise ValueError("invalid secret reference")
@@ -49,6 +51,7 @@ def request_context(
         database_url = "postgresql://{}:{}@{}:{}/{}".format(quote_plus(str(claims["runtime_role"])), quote_plus(secret["runtime_password"]), settings.db_host, settings.db_port, claims["database_name"])
         request.state.tenant_settings = settings.with_database(database_url, str(claims["schema_name"]))
         request.state.tenant_id = str(claims["tenant_id"])
+        request.state.tenant_hostname = str(claims["hostname"])
     except (jwt.PyJWTError, KeyError, OSError, TypeError, ValueError, json.JSONDecodeError):
         raise HTTPException(status_code=401, detail="Invalid tenant context") from None
     if credentials is None:

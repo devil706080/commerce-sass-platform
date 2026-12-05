@@ -3,6 +3,7 @@ import { formatMoney } from "@/lib/catalogue";
 import type { CatalogueProduct, ProductPrice } from "@/lib/types";
 import { Icon } from "./Icon";
 import { ProductImage } from "./ProductImage";
+import { AddToCart } from "./CartActions";
 
 export function ProductCard({ product, price }: { product: CatalogueProduct; price: ProductPrice | null }) {
   return (
@@ -28,7 +29,9 @@ export function ProductCard({ product, price }: { product: CatalogueProduct; pri
             <><strong className="price-unavailable">Price unavailable</strong><small>Pricing is being prepared</small></>
           )}
         </div>
-        <Link href={`/products/${product.id}`} className="product-action"><Icon name="bag" /> View product</Link>
+        {price && process.env.STOREFRONT_CART_ENABLED === "true"
+          ? <AddToCart productId={product.id} />
+          : <Link href={`/products/${product.id}`} className="product-action"><Icon name="bag" /> View product</Link>}
       </div>
     </article>
   );

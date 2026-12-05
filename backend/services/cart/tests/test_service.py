@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -11,12 +12,15 @@ from cart.service import CartService
 
 class Gateway:
     available = 5
-    def validate(self, product_id, variant_id):
+    def validate(self, product_id, variant_id, currency):
         return ValidatedProduct(product_id=product_id, variant_id=variant_id, sku="SKU-1", name="Product", estimated_unit_price_cents=1250, available_quantity=self.available)
 
 
 class Repository:
     def __init__(self): self.carts = {}; self.keys = set()
+    @contextmanager
+    def mutation(self, *cart_ids):
+        yield self
     def create(self, owner_type, guest_hash, subject):
         row = {"id": uuid4(), "status": "ACTIVE", "owner_type": owner_type, "guest_token_hash": guest_hash, "customer_subject": subject, "currency": "INR", "version": 0, "updated_at": datetime.now(UTC), "lines": []}; self.carts[row["id"]] = row; return row
     def cart(self, cart_id): return self.carts[cart_id]

@@ -14,6 +14,11 @@ class Settings:
     provisioned_secrets_dir: Path = Path("/var/lib/platform-secrets")
     db_host: str = "postgres"
     db_port: int = 5432
+    control_plane_url: str = ""
+    broker_token: str = ""
+    catalogue_url: str = ""
+    pricing_url: str = ""
+    inventory_url: str = ""
 
     def with_database(self, database_url: str, schema_name: str) -> "Settings":
         return replace(self, database_url=database_url, schema_name=schema_name)
@@ -29,4 +34,9 @@ def load_settings() -> Settings:
         provisioned_secrets_dir=Path(os.getenv("PROVISIONED_SECRETS_DIR", "/var/lib/platform-secrets")),
         db_host=os.getenv("CART_DB_HOST", "postgres"),
         db_port=int(os.getenv("CART_DB_PORT", "5432")),
+        control_plane_url=os.getenv("CONTROL_PLANE_INTERNAL_URL", "").rstrip("/"),
+        broker_token=os.getenv("TENANT_CONTEXT_BROKER_TOKEN", ""),
+        catalogue_url=os.getenv("CATALOGUE_API_INTERNAL_URL", "").rstrip("/"),
+        pricing_url=os.getenv("PRICING_API_INTERNAL_URL", "").rstrip("/"),
+        inventory_url=os.getenv("INVENTORY_API_INTERNAL_URL", "").rstrip("/"),
     )

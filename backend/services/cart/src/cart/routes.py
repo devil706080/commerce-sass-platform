@@ -2,10 +2,11 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+from cart.commerce import HttpCommerceGateway
 
 from cart.errors import CartConflict, CartForbidden, CartNotFound, CartUnavailable
 from cart.repository import CartRepository
-from cart.schemas import Cart, CartCreated, CartLineCreate, CartLineUpdate, MergeRequest
+from cart.schemas import Cart, CartCreated, CartLineCreate, CartLineUpdate, MergeRequest, SavedLineUpdate
 from cart.security import Principal, request_context, request_hash
 from cart.service import CartService
 
@@ -14,7 +15,9 @@ router = APIRouter(prefix="/api/v1/carts")
 
 
 def service(request: Request, _principal: Principal = Depends(request_context)) -> CartService:
-    return CartService(CartRepository(request.state.tenant_settings), request.app.state.commerce_gateway)
+    gateway = HttpCommerceGateway(request.app.state.commerce_client, request.app.state.settings,
+                                  request.state.tenant_hostname, request.state.tenant_id)
+    return CartService(CartRepository(request.state.tenant_settings), gateway)
 
 
 def translated(operation):
@@ -43,8 +46,10 @@ def add_line(cart_id: UUID, payload: CartLineCreate, idempotency_key: Annotated[
 
 
 @router.patch("/{cart_id}/lines/{line_id}", response_model=Cart)
-def update_line(cart_id: UUID, line_id: UUID, payload: CartLineUpdate, idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_length=160)], principal: Principal = Depends(request_context), guest: Annotated[str | None, Header(alias="X-Guest-Cart-Token")] = None, carts: CartService = Depends(service)):
+def update_line(cart_id: UUID, line_id: UUID, payload: CartLineUpdate | SavedLineUpdate, idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_length=160)], principal: Principal = Depends(request_context), guest: Annotated[str | None, Header(alias="X-Guest-Cart-Token")] = None, carts: CartService = Depends(service)):
     digest = request_hash({"line_id": line_id, **payload.model_dump(mode="json")})
+    if isinstance(payload, SavedLineUpdate):
+        return translated(lambda: carts.set_saved(cart_id, line_id, payload.saved_for_later, principal.subject, guest, idempotency_key, digest))
     return translated(lambda: carts.update(cart_id, line_id, payload.quantity, principal.subject, guest, idempotency_key, digest))
 
 

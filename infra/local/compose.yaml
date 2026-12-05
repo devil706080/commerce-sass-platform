@@ -318,6 +318,8 @@ services:
         NEXT_PUBLIC_KEYCLOAK_REALM: ${KEYCLOAK_REALM:-platform-local}
         NEXT_PUBLIC_KEYCLOAK_CLIENT_ID: ${KEYCLOAK_STOREFRONT_CLIENT_ID:-storefront}
     environment:
+      CART_API_INTERNAL_URL: http://cart:8050
+      STOREFRONT_CART_ENABLED: ${STOREFRONT_CART_ENABLED:-false}
       MEDIA_API_INTERNAL_URL: http://media:8020
       CATALOGUE_API_INTERNAL_URL: http://catalogue:8010
       PRICING_API_INTERNAL_URL: http://pricing:8050
@@ -360,6 +362,34 @@ services:
       - "${PROVISIONED_SECRETS_READER_GID:?Configure PROVISIONED_SECRETS_READER_GID in .env}"
     depends_on:
       postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+
+  cart:
+    profiles: ["cart"]
+    build:
+      context: ../../backend/services/cart
+    environment:
+      CART_DB_HOST: postgres
+      CART_OIDC_ISSUER: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}/realms/${KEYCLOAK_REALM:-platform-local}
+      CART_OIDC_JWKS_URL: http://keycloak:8080/realms/${KEYCLOAK_REALM:-platform-local}/protocol/openid-connect/certs
+      CONTROL_PLANE_INTERNAL_URL: http://platform-control:8000
+      CATALOGUE_API_INTERNAL_URL: http://catalogue:8010
+      PRICING_API_INTERNAL_URL: http://pricing:8050
+      INVENTORY_API_INTERNAL_URL: http://inventory:8040
+      TENANT_CONTEXT_SIGNING_SECRET: ${TENANT_CONTEXT_SIGNING_SECRET:?Run scripts/bootstrap_identity.py first}
+      TENANT_CONTEXT_BROKER_TOKEN: ${TENANT_CONTEXT_BROKER_TOKEN:?Run scripts/bootstrap_identity.py first}
+      PROVISIONED_SECRETS_DIR: /var/lib/platform-secrets
+    volumes:
+      - provisioned_secrets:/var/lib/platform-secrets:ro
+    group_add:
+      - "${PROVISIONED_SECRETS_READER_GID:?Configure PROVISIONED_SECRETS_READER_GID in .env}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      platform-control:
         condition: service_healthy
     restart: unless-stopped
     security_opt:

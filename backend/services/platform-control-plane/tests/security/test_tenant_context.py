@@ -94,6 +94,7 @@ class TenantSession:
             storefront_cart,
             admin_pricing,
             storefront_pricing,
+            {**storefront, "service": "inventory_fixture"},
         ):
             return Result(None)
         schema_name = "pricing" if parameters["service"] == "pricing" else "catfx"
@@ -165,6 +166,10 @@ def test_storefront_context_is_limited_to_customer_facing_services():
             headers=headers,
         )
         denied = client.post(
+            "/_internal/tenant-context?service_key=identity_access&channel=storefront",
+            headers=headers,
+        )
+        inventory = client.post(
             "/_internal/tenant-context?service_key=inventory_fixture&channel=storefront",
             headers=headers,
         )
@@ -177,6 +182,15 @@ def test_storefront_context_is_limited_to_customer_facing_services():
             headers=headers,
         )
     assert allowed.status_code == 200
+    assert inventory.status_code == 200
+    claims = jwt.decode(
+        inventory.json()["token"], SIGNING_SECRET, algorithms=["HS256"],
+        audience="inventory-availability-api", issuer="platform-control-plane",
+    )
+    assert claims["channel"] == "storefront"
+    with pytest.raises(jwt.InvalidAudienceError):
+        jwt.decode(inventory.json()["token"], SIGNING_SECRET, algorithms=["HS256"],
+                   audience="inventory-api")
     claims = jwt.decode(
         allowed.json()["token"],
         SIGNING_SECRET,

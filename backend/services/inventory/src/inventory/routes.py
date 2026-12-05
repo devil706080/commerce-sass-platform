@@ -22,13 +22,26 @@ from inventory.schemas import (
     WarehouseCreate,
 )
 from inventory.service import InventoryService
-from inventory.tenant_context import inventory_context
+from inventory.tenant_context import availability_context, inventory_context
 
 router = APIRouter(prefix="/api/v1")
 
 
 def service(request: Request, _identity: InventoryIdentity = Depends(inventory_context)) -> InventoryService:
     return InventoryService(InventoryRepository(request.state.tenant_settings))
+
+
+def availability_service(request: Request, _context=Depends(availability_context)) -> InventoryService:
+    return InventoryService(InventoryRepository(request.state.tenant_settings))
+
+
+@router.get("/store/availability/{product_id}", response_model=dict[str, int])
+def store_availability(
+    product_id: UUID,
+    variant_id: UUID | None = None,
+    inventory: InventoryService = Depends(availability_service),
+) -> dict[str, int]:
+    return {"available_quantity": inventory.available_quantity(product_id, variant_id)}
 
 
 def translate(operation):

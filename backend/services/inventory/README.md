@@ -18,6 +18,7 @@ Stock availability, reservation/commit/release, batch and expiry operations.
 - `GET/POST /api/v1/warehouses`
 - `GET/POST /api/v1/stock-items`
 - `GET /api/v1/availability/{sku}`
+- `GET /api/v1/store/availability/{product_id}` (optional `variant_id`)
 - `GET /api/v1/dashboard/summary`
 - `GET /api/v1/alerts?type=LOW_STOCK|OUT_OF_STOCK|EXPIRING`
 - `POST /api/v1/stock-items/{id}/adjustments`
@@ -39,6 +40,11 @@ coverage remain required before production checkout integration.
 Every migrated tenant receives one idempotently seeded `MAIN / Main Location` warehouse.
 Stock items declare either `SIMPLE` or `BATCH_EXPIRY` tracking. Multi-location operations
 are intentionally deferred; the current product workflow targets the default location.
+
+The storefront availability endpoint returns only `available_quantity`. It requires a
+signed `inventory-availability-api` context for the `storefront` channel. Staff endpoints
+continue to require the `inventory-api` audience, the `tenant_admin` channel and a staff token.
+The count is a point-in-time estimate. Checkout must acquire a reservation separately.
 
 ## Required independent structure when this service is approved
 

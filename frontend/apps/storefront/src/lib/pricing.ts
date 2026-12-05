@@ -12,7 +12,7 @@ function apiBase(): string {
   return value.replace(/\/$/, "");
 }
 
-const resolveRequest = cache(async (productIds: string[]): Promise<ProductPrice[]> => {
+export const resolveProductPrices = cache(async (productIds: string[], currency: string): Promise<ProductPrice[]> => {
   if (productIds.length === 0) return [];
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 5000);
@@ -26,7 +26,7 @@ const resolveRequest = cache(async (productIds: string[]): Promise<ProductPrice[
         "X-Tenant-Context": context,
       },
       body: JSON.stringify({
-        currency: "INR",
+        currency,
         items: productIds.map((productId) => ({ product_id: productId })),
       }),
       signal: controller.signal,
@@ -46,7 +46,7 @@ const resolveRequest = cache(async (productIds: string[]): Promise<ProductPrice[
 export async function pricesForProducts(
   products: CatalogueProduct[],
 ): Promise<Map<string, ProductPrice>> {
-  const prices = await resolveRequest(products.map((product) => product.id));
+  const prices = await resolveProductPrices(products.map((product) => product.id), "INR");
   return new Map(prices.map((price) => [price.product_id, price]));
 }
 

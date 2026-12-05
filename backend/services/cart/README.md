@@ -1,8 +1,7 @@
 # Cart service
 
-**Status:** Core tenant-scoped persistence, ownership and mutation APIs implemented and
-verified in isolation. Runtime Catalogue/Inventory validation and Control Plane provisioning
-are explicit integration gates and are not represented as complete.
+**Status:** Migrations 001 and 002 are deployed to Lifemac and LLP locally. The live
+Storefront guest cart passed save, refresh, restore, quantity update and removal checks on Lifemac.
 
 ## Ownership
 
@@ -24,16 +23,22 @@ Cart database and prevents browser-controlled tenant routing.
 - `DELETE /api/v1/carts/{cart_id}/lines`
 - `POST /api/v1/carts/merge`
 
-Line writes require an `Idempotency-Key`. Prices returned by Cart are explicitly estimated;
+PATCH a line with either `{"quantity": 2}` or `{"saved_for_later": true}`. Send `false` to restore its stored quantity after publication, price and stock checks. Saved items appear in `saved_lines` and do not contribute to cart totals.
+
+Add and line-update requests require an `Idempotency-Key`. Cart serializes mutations per cart
+and records the key in the same transaction as the write. Prices returned by Cart are estimated;
 Checkout must obtain an authoritative Pricing quote and Inventory reservation.
 
-## Integration gate
+## Storefront integration
 
-Before local deployment, reviewed service-to-service contracts are required for:
+The browser uses `GET /api/v1/cart`, `POST /api/v1/cart/lines`, and
+`PATCH/DELETE /api/v1/cart/lines/{line_id}`. The Storefront proxy uses a host-only HttpOnly
+cookie for the guest cart and validates the origin of changes. The internal service is exposed
+only on the Compose network. Product publication, price and stock come from service APIs
+with signed contexts for the same tenant. The initial storefront supports base products.
+Variant purchasing and the customer session handoff to checkout still need integration.
 
-1. Cart provisioning and `cart-api` tenant-context issuance in the Control Plane.
-2. A Catalogue internal read contract for published product/variant snapshots.
-3. An Inventory internal availability contract with workload authentication.
-4. A Pricing service quote contract; until then Cart totals remain estimates only.
-
-These changes belong to their owning services and must be approved as separate increments.
+Cart visibility is controlled by `STOREFRONT_CART_ENABLED`, which defaults to off for fresh
+setups. To retain the enabled state when recreating the local Storefront, set
+`$env:STOREFRONT_CART_ENABLED = 'true'` in the PowerShell session running Compose after tenant
+Cart readiness has been verified.

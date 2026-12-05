@@ -43,7 +43,8 @@ credential. Catalogue uses
 `POST /_internal/tenant-context?service_key=catalogue_fixture&channel=storefront`; Cart uses the
 same route with `service_key=cart`, Pricing uses `service_key=pricing`, and Media uses
 `service_key=media_fixture`. The storefront channel is restricted to explicitly approved
-customer-facing services; requests for Identity or Inventory contexts are denied. Cart
+customer-facing services. Identity remains unavailable through this channel. Inventory receives
+an `inventory-availability-api` token scoped to read-only availability. Cart
 context remains unavailable until Cart has migrated and smoke-checked its own provisioned schema.
 Existing Tenant Admin callers use the default `channel=tenant_admin`. Browser code never receives
 the broker credential or tenant database routing metadata.

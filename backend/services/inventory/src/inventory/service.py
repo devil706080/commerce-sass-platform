@@ -19,6 +19,8 @@ class InventoryService:
     def list_warehouses(self): return self.repository.list_warehouses()
     def create_warehouse(self, payload: WarehouseCreate): return self.repository.create_warehouse(payload)
     def list_stock(self, sku: str | None = None): return self.repository.list_stock(sku)
+    def available_quantity(self, product_id: UUID, variant_id: UUID | None) -> int:
+        return self.repository.available_quantity(product_id, variant_id)
     def create_stock_item(self, payload: StockItemCreate): return self.repository.create_stock_item(payload)
     def adjust(self, stock_item_id: UUID, payload: AdjustmentCreate, actor: str): return self.repository.adjust(stock_item_id, payload, actor)
     def movements(self, stock_item_id: UUID, limit: int): return self.repository.movements(stock_item_id, limit)

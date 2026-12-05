@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 
 class CartLineCreate(BaseModel):
@@ -11,7 +11,13 @@ class CartLineCreate(BaseModel):
     quantity: int = Field(ge=1, le=1000)
 
 
+class SavedLineUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    saved_for_later: StrictBool
+
+
 class CartLineUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     quantity: int = Field(ge=1, le=1000)
 
 
@@ -36,6 +42,7 @@ class Cart(BaseModel):
     owner_type: Literal["GUEST", "CUSTOMER"]
     currency: str
     version: int
+    saved_lines: list[CartLine] = Field(default_factory=list)
     lines: list[CartLine] = Field(default_factory=list)
     estimated_subtotal_cents: int
     pricing_status: Literal["ESTIMATED"] = "ESTIMATED"

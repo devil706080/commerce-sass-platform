@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Icon } from "@/components/Icon";
 import { ProductImage } from "@/components/ProductImage";
+import { AddToCart } from "@/components/CartActions";
 import { formatMoney, getProduct } from "@/lib/catalogue";
 import { priceForProduct, PricingUnavailableError } from "@/lib/pricing";
 
@@ -29,7 +30,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
           {price?.offer_label && <p className="offer-label">{price.offer_label}</p>}
           <p className="detail-description">{product.description || "Additional product information has not been published yet."}</p>
           <div className="detail-price">{price ? <><div className="price-line"><strong>{formatMoney(price.selling_price_minor, price.currency)}</strong>{price.savings_minor > 0 && <del>{formatMoney(price.mrp_minor, price.currency)}</del>}{price.discount_percent > 0 && <span className="discount-inline">{price.discount_percent}% off</span>}</div>{price.savings_minor > 0 && <span>You save {formatMoney(price.savings_minor, price.currency)}</span>}<span>Inclusive of applicable taxes</span></> : <><strong>Price unavailable</strong><span>Pricing is being prepared by this store.</span></>}</div>
-          <div className="notice"><Icon name="shield" /><p><strong>Availability check</strong><span>Stock and purchase actions will be enabled after the public Inventory and Cart contracts are connected.</span></p></div>
+          {price && process.env.STOREFRONT_CART_ENABLED === "true" && <AddToCart productId={product.id} />}
           <div className="detail-actions"><Link href="/products" className="button button-primary">Continue shopping</Link><Link href="/login" className="button button-secondary"><Icon name="user" /> Sign in</Link></div>
         </div>
       </div>

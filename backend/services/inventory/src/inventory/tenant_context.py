@@ -14,6 +14,20 @@ def inventory_context(
     tenant_context: str | None = Header(None, alias="X-Tenant-Context"),
     identity: InventoryIdentity = Depends(require_inventory_staff),
 ) -> InventoryIdentity:
+    _resolve_context(request, tenant_context, "inventory-api", "tenant_admin")
+    return identity
+
+
+def availability_context(
+    request: Request,
+    tenant_context: str | None = Header(None, alias="X-Tenant-Context"),
+) -> None:
+    _resolve_context(request, tenant_context, "inventory-availability-api", "storefront")
+
+
+def _resolve_context(
+    request: Request, tenant_context: str | None, audience: str, channel: str
+) -> None:
     settings: Settings = request.app.state.settings
     if not tenant_context or not settings.tenant_context_signing_secret:
         raise HTTPException(status_code=404, detail="Tenant context not found")
@@ -22,10 +36,12 @@ def inventory_context(
             tenant_context,
             settings.tenant_context_signing_secret,
             algorithms=["HS256"],
-            audience="inventory-api",
+            audience=audience,
             issuer="platform-control-plane",
             options={"require": ["exp", "iat", "iss", "aud", "tenant_id", "hostname", "database_name", "schema_name", "runtime_role", "secret_reference"]},
         )
+        if claims.get("channel") != channel:
+            raise HTTPException(status_code=403, detail="Tenant channel is not authorized")
         reference = str(claims["secret_reference"])
         filename = reference.removeprefix("local-volume://")
         if not reference.startswith("local-volume://") or not filename or Path(filename).name != filename:
@@ -39,4 +55,3 @@ def inventory_context(
         request.state.tenant_id = str(claims["tenant_id"])
     except (jwt.PyJWTError, KeyError, OSError, TypeError, ValueError, json.JSONDecodeError):
         raise HTTPException(status_code=401, detail="Invalid tenant context") from None
-    return identity

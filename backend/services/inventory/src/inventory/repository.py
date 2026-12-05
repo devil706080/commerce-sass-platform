@@ -48,6 +48,31 @@ class InventoryRepository:
                 row_factory=dict_row,
             ).fetchall()
 
+    def available_quantity(self, product_id: UUID, variant_id: UUID | None) -> int:
+        with connect(self.settings) as db:
+            row = db.execute(
+                f"""
+                SELECT GREATEST(0, s.on_hand - b.units
+                    - GREATEST(0, s.reserved - b.reserved) - s.damaged) + b.sellable
+                FROM {self.schema}.stock_items s
+                JOIN {self.schema}.warehouses w ON s.warehouse_id = w.id AND w.active
+                CROSS JOIN LATERAL (
+                    SELECT COALESCE(sum(on_hand), 0) AS units,
+                           COALESCE(sum(reserved), 0) AS reserved,
+                           COALESCE(sum(on_hand - reserved) FILTER (
+                               WHERE status = 'AVAILABLE'
+                               AND (expires_on IS NULL OR expires_on >= current_date)
+                           ), 0) AS sellable
+                    FROM {self.schema}.batches WHERE stock_item_id = s.id
+                ) b
+                WHERE s.product_id = %s AND s.variant_id IS NOT DISTINCT FROM %s
+                LIMIT 2
+                """,
+                (product_id, variant_id),
+            ).fetchall()
+        # Reservations currently support one stock item per product/variant.
+        return int(row[0][0]) if len(row) == 1 else 0
+
     def create_stock_item(self, payload: StockItemCreate):
         with connect(self.settings) as db:
             try:

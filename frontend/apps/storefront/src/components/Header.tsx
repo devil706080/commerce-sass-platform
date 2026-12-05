@@ -24,7 +24,7 @@ export function Header({ brand, categories }: { brand: TenantBrand; categories: 
         <nav className="header-actions" aria-label="Customer actions">
           <Link href="/login" className="account-link"><Icon name="user" /><span>Account</span></Link>
           <button className="icon-button" type="button" aria-label="Wishlist unavailable until account service is enabled"><Icon name="heart" /></button>
-          <button className="icon-button" type="button" aria-label="Cart unavailable until cart service is enabled"><Icon name="cart" /></button>
+          {process.env.STOREFRONT_CART_ENABLED === "true" && <Link href="/cart" className="icon-button" aria-label="Shopping cart"><Icon name="cart" /></Link>}
         </nav>
       </div>
       <nav className="category-nav" aria-label="Product categories">

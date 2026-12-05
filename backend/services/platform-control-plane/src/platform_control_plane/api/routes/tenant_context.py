@@ -31,7 +31,7 @@ AUDIENCES: dict[ServiceKey, str] = {
     "pricing": "pricing-api",
 }
 STOREFRONT_SERVICE_KEYS: frozenset[str] = frozenset(
-    {"catalogue_fixture", "cart", "pricing", "media_fixture"}
+    {"catalogue_fixture", "cart", "pricing", "media_fixture", "inventory_fixture"}
 )
 
 
@@ -143,7 +143,11 @@ def issue_tenant_context(
     claims = {
         **context,
         "iss": "platform-control-plane",
-        "aud": AUDIENCES[service_key],
+        "aud": (
+            "inventory-availability-api"
+            if service_key == "inventory_fixture" and channel == "storefront"
+            else AUDIENCES[service_key]
+        ),
         "channel": channel,
         "iat": now,
         "exp": now + timedelta(seconds=60),
