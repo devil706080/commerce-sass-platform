@@ -15,6 +15,7 @@ SERVICE_CODES = {
     "identity_access": "identity",
     "cart": "cart",
     "pricing": "pricing",
+    "orders": "orders",
 }
 
 

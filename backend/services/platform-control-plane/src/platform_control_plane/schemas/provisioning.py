@@ -11,6 +11,7 @@ ServiceKey = Literal[
     "identity_access",
     "cart",
     "pricing",
+    "orders",
 ]
 
 

@@ -20,8 +20,9 @@ ServiceKey = Literal[
     "media_fixture",
     "cart",
     "pricing",
+    "orders",
 ]
-ContextChannel = Literal["tenant_admin", "storefront"]
+ContextChannel = Literal["tenant_admin", "storefront", "checkout"]
 AUDIENCES: dict[ServiceKey, str] = {
     "identity_access": "identity-api",
     "catalogue_fixture": "catalogue-api",
@@ -29,6 +30,7 @@ AUDIENCES: dict[ServiceKey, str] = {
     "media_fixture": "media-api",
     "cart": "cart-api",
     "pricing": "pricing-api",
+    "orders": "orders-api",
 }
 STOREFRONT_SERVICE_KEYS: frozenset[str] = frozenset(
     {"catalogue_fixture", "cart", "pricing", "media_fixture", "inventory_fixture"}
@@ -103,7 +105,15 @@ def issue_tenant_context(
     authorization: Annotated[str | None, Header()] = None,
     forwarded_host: Annotated[str | None, Header(alias="X-Forwarded-Host")] = None,
 ) -> TenantContextResponse:
-    _require_broker(request, authorization)
+    if (channel == "checkout") != (service_key == "orders"):
+        raise HTTPException(status_code=403, detail="Orders requires the checkout channel")
+    if channel == "checkout":
+        expected = _secret(request, "orders_checkout_token")
+        supplied = authorization.removeprefix("Bearer ") if authorization else ""
+        if not supplied or not hmac.compare_digest(supplied.encode(), expected.encode()):
+            raise HTTPException(status_code=401, detail="Checkout service authentication required")
+    else:
+        _require_broker(request, authorization)
     if channel == "storefront" and service_key not in STOREFRONT_SERVICE_KEYS:
         raise HTTPException(
             status_code=403,
@@ -128,7 +138,7 @@ def issue_tenant_context(
             {
                 "hostname": hostname,
                 "service": service_key,
-                "purpose": "STOREFRONT" if channel == "storefront" else "TENANT_ADMIN",
+                "purpose": "STOREFRONT" if channel in ("storefront", "checkout") else "TENANT_ADMIN",
             },
         )
         .mappings()

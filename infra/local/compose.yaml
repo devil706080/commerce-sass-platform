@@ -29,6 +29,7 @@ services:
       DB_HOST: postgres
       APP_ENVIRONMENT: ${APP_ENVIRONMENT:-local}
       LOCAL_TENANT_LABELS: ${LOCAL_TENANT_LABELS:-}
+      ORDERS_CHECKOUT_TOKEN: ${ORDERS_CHECKOUT_TOKEN:-}
       TENANT_CONTEXT_BROKER_TOKEN: ${TENANT_CONTEXT_BROKER_TOKEN:?Run scripts/bootstrap_identity.py first}
       TENANT_CONTEXT_SIGNING_SECRET: ${TENANT_CONTEXT_SIGNING_SECRET:?Run scripts/bootstrap_identity.py first}
       OIDC_ISSUER: http://localhost:8080/realms/platform-local
@@ -382,6 +383,27 @@ services:
       TENANT_CONTEXT_SIGNING_SECRET: ${TENANT_CONTEXT_SIGNING_SECRET:?Run scripts/bootstrap_identity.py first}
       TENANT_CONTEXT_BROKER_TOKEN: ${TENANT_CONTEXT_BROKER_TOKEN:?Run scripts/bootstrap_identity.py first}
       PROVISIONED_SECRETS_DIR: /var/lib/platform-secrets
+    volumes:
+      - provisioned_secrets:/var/lib/platform-secrets:ro
+    group_add:
+      - "${PROVISIONED_SECRETS_READER_GID:?Configure PROVISIONED_SECRETS_READER_GID in .env}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      platform-control:
+        condition: service_healthy
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+
+  orders:
+    profiles: ["orders"]
+    build:
+      context: ../../backend/services/orders
+    environment:
+      ORDERS_DB_HOST: postgres
+      ORDERS_CHECKOUT_TOKEN: ${ORDERS_CHECKOUT_TOKEN:-}
+      TENANT_CONTEXT_SIGNING_SECRET: ${TENANT_CONTEXT_SIGNING_SECRET:?Run scripts/bootstrap_identity.py first}
     volumes:
       - provisioned_secrets:/var/lib/platform-secrets:ro
     group_add:
