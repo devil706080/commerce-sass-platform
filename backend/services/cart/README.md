@@ -29,6 +29,13 @@ Add and line-update requests require an `Idempotency-Key`. Cart serializes mutat
 and records the key in the same transaction as the write. Prices returned by Cart are estimated;
 Checkout must obtain an authoritative Pricing quote and Inventory reservation.
 
+After Orders creates an order, Checkout calls
+`POST /api/v1/carts/{cart_id}/complete-purchase` with the order ID and the
+purchased line IDs and quantities. The route requires a signed Checkout
+context. Cart verifies ownership and records the order ID in the same
+transaction that adjusts the lines. Saved lines and unrelated additions
+are preserved.
+
 ## Storefront integration
 
 The browser uses `GET /api/v1/cart`, `POST /api/v1/cart/lines`, and
@@ -36,7 +43,7 @@ The browser uses `GET /api/v1/cart`, `POST /api/v1/cart/lines`, and
 cookie for the guest cart and validates the origin of changes. The internal service is exposed
 only on the Compose network. Product publication, price and stock come from service APIs
 with signed contexts for the same tenant. The initial storefront supports base products.
-Variant purchasing and the customer session handoff to checkout still need integration.
+Checkout merges the guest cart into the signed-in customer's cart.
 
 Cart visibility is controlled by `STOREFRONT_CART_ENABLED`, which defaults to off for fresh
 setups. To retain the enabled state when recreating the local Storefront, set

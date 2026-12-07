@@ -2,9 +2,9 @@ from fastapi import Request
 from fastapi.testclient import TestClient
 
 from catalogue.config.settings import load_settings
-from catalogue.dependencies.context import storefront_context
-from catalogue.infrastructure.extended_repository import ExtendedRepository
-from catalogue.infrastructure.product_repository import ProductRepository
+from catalogue.api.dependencies import storefront_context
+from catalogue.repositories.extended_repository import ExtendedRepository
+from catalogue.repositories.product_repository import ProductRepository
 from catalogue.main import app
 
 

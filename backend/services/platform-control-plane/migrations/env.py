@@ -1,7 +1,7 @@
 from alembic import context
 from sqlalchemy import create_engine, pool, text
 
-from platform_control_plane.core.config import MigrationSettings
+from platform_control_plane.config.settings import MigrationSettings
 
 settings = MigrationSettings()
 url = settings.database_url()

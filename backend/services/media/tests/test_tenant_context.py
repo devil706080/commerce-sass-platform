@@ -7,8 +7,8 @@ from uuid import uuid4
 import jwt
 from fastapi import Depends, FastAPI, Request
 from fastapi.testclient import TestClient
-from media.auth import require_tenant_context
-from media.config import Settings
+from media.core.security import require_tenant_context
+from media.config.settings import Settings
 
 SIGNING_SECRET = "test-only-signing-secret-at-least-32-bytes"
 

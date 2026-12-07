@@ -3,7 +3,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from pricing_promotions.application.service import PricingService
+from pricing_promotions.services.pricing import PricingService
 from pricing_promotions.domain.models import (
     PriceKey,
     PriceQuote,
@@ -12,7 +12,7 @@ from pricing_promotions.domain.models import (
     ScheduleCommand,
     discount_values,
 )
-from pricing_promotions.errors import PriceNotFound, PricingConflict
+from pricing_promotions.domain.errors import PriceNotFound, PricingConflict
 
 
 class FakeRepository:

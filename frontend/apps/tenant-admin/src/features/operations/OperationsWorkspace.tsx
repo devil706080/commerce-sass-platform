@@ -7,15 +7,17 @@ import { ProductsWorkspace } from "@/features/catalogue/ProductsWorkspace";
 import { CustomersWorkspace } from "@/features/customers/CustomersWorkspace";
 import { DashboardWorkspace } from "@/features/dashboard/DashboardWorkspace";
 import { InventoryWorkspace } from "@/features/inventory/InventoryWorkspace";
+import { OrdersWorkspace } from "@/features/orders/OrdersWorkspace";
 import { useTenantBrand } from "@/features/tenant/TenantBrandProvider";
 import { getKeycloak } from "@/lib/keycloak";
 
-type View = "dashboard" | "products" | "categories" | "inventory" | "customers";
+type View = "dashboard" | "products" | "categories" | "inventory" | "customers" | "orders";
 const navigation: { id: View; label: string; icon: "chart" | "box" | "tag" | "money" | "grid" | "user" }[] = [
   { id: "dashboard", label: "Dashboard", icon: "chart" },
   { id: "products", label: "Products", icon: "box" },
   { id: "categories", label: "Categories", icon: "tag" },
   { id: "inventory", label: "Inventory", icon: "grid" },
+  { id: "orders", label: "Orders", icon: "money" },
   { id: "customers", label: "Customers", icon: "user" },
 ];
 
@@ -28,13 +30,13 @@ export function OperationsWorkspace() {
     categories: ["Categories", "Organise products into customer-friendly storefront collections."],
     customers: ["Customers", "Register and view customers for this storefront."],
     inventory: ["Inventory", "Add stock, review availability and manage expiry exceptions."],
+    orders: ["Orders", "Manage deliveries and record cash collection."],
   };
 
   return <div className="admin-shell">
     <aside className="admin-sidebar">
       <div className="sidebar-brand"><span className="admin-mark">{brand.fallbackInitials}</span><div><strong>{brand.displayName}</strong><small>Commerce operations</small></div></div>
       <nav>{navigation.map((item) => <button className={view === item.id ? "active" : ""} key={item.id} onClick={() => setView(item.id)} type="button"><Icon name={item.icon} />{item.label}</button>)}</nav>
-      <div className="sidebar-coming-soon"><span>COMING SOON</span><p>Orders and payments will appear as their services are completed.</p></div>
       <div className="sidebar-footer"><span><Icon name="user" /> Authorised tenant staff</span><button onClick={() => void getKeycloak().logout({ redirectUri: window.location.origin })} type="button"><Icon name="logout" /> Sign out</button></div>
     </aside>
     <main className="admin-main">
@@ -44,6 +46,7 @@ export function OperationsWorkspace() {
       {view === "categories" && <CategoriesWorkspace />}
       {view === "inventory" && <InventoryWorkspace />}
       {view === "customers" && <CustomersWorkspace />}
+      {view === "orders" && <OrdersWorkspace />}
     </main>
   </div>;
 }

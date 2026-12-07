@@ -5,7 +5,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 from identity_access.api.schemas import InvitationCreate
-from identity_access.application.service import IdentityService
+from identity_access.services.identity import IdentityService
 from identity_access.domain.models import (
     AuthenticatedIdentity,
     Membership,

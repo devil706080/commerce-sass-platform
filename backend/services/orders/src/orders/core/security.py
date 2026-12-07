@@ -21,6 +21,13 @@ def verify_checkout(context: str, credential: str) -> tuple[dict, str]:
         raise AuthorizationUnavailable("Orders authorization unavailable")
     if not hmac.compare_digest(service_token.encode(), credential.encode()):
         raise SecurityError("Checkout service required")
+    return verify_tenant(context, "checkout")
+
+
+def verify_tenant(context: str, channel: str) -> tuple[dict, str]:
+    signing_key = tenant_signing_key()
+    if not signing_key:
+        raise AuthorizationUnavailable("Orders authorization unavailable")
     try:
         claims = jwt.decode(
             context, signing_key, algorithms=["HS256"], issuer="platform-control-plane",
@@ -30,7 +37,7 @@ def verify_checkout(context: str, credential: str) -> tuple[dict, str]:
             ]},
         )
         tenant = str(UUID(claims["tenant_id"]))
-        if claims["channel"] != "checkout":
+        if claims["channel"] != channel:
             raise ValueError("Invalid channel")
     except (jwt.PyJWTError, ValueError, TypeError, AttributeError):
         raise SecurityError("Orders tenant context unavailable") from None

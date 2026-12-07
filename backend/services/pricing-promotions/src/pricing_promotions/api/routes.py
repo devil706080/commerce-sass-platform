@@ -16,16 +16,16 @@ from pricing_promotions.api.schemas import (
     ScheduleCreate,
     ScheduleResponse,
 )
-from pricing_promotions.application.service import PricingService
-from pricing_promotions.dependencies.auth import AdminPrincipal, require_admin
-from pricing_promotions.dependencies.tenant import (
+from pricing_promotions.services.pricing import PricingService
+from pricing_promotions.core.security import AdminPrincipal, require_admin
+from pricing_promotions.api.dependencies import (
     TenantRequestContext,
     require_admin_context,
     require_storefront_context,
 )
 from pricing_promotions.domain.models import RequestedItem, ScheduleCommand
-from pricing_promotions.errors import PriceNotFound, PricingConflict
-from pricing_promotions.infrastructure.repository import PostgresPricingRepository
+from pricing_promotions.domain.errors import PriceNotFound, PricingConflict
+from pricing_promotions.repositories.postgres import PostgresPricingRepository
 
 router = APIRouter(prefix="/api/v1", tags=["pricing"])
 

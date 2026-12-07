@@ -1,6 +1,6 @@
 from sqlalchemy import Engine, create_engine
 
-from platform_control_plane.core.config import RuntimeSettings
+from platform_control_plane.config.settings import RuntimeSettings
 
 
 def create_runtime_engine(settings: RuntimeSettings) -> Engine:

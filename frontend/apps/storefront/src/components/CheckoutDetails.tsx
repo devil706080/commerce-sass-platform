@@ -8,6 +8,8 @@ export type Address = {
 export type CheckoutQuote = {
   id: string; currency: string; total_minor: number; delivery_minor: number;
   stage: string; order_id: string | null;
+  payment_method?: "COD" | null;
+  cod_confirmed?: boolean;
   lines: { name: string; quantity: number; line_total_minor: number }[];
 };
 

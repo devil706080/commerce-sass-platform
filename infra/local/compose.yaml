@@ -167,7 +167,7 @@ services:
     profiles: ["identity-access"]
     build:
       context: ../../backend/services/identity-access
-    command: ["python", "-m", "identity_access.infrastructure.keycloak_sync"]
+    command: ["python", "-m", "identity_access.services.keycloak_sync"]
     environment:
       KEYCLOAK_INTERNAL_URL: http://keycloak:8080
       KEYCLOAK_REALM: ${KEYCLOAK_REALM:-platform-local}
@@ -197,7 +197,7 @@ services:
     profiles: ["identity-migration"]
     build:
       context: ../../backend/services/identity-access
-    command: ["python", "-m", "identity_access.infrastructure.migrate"]
+    command: ["python", "-m", "identity_access.migrations.runner"]
     environment:
       IDENTITY_TENANT_ID: ${IDENTITY_TENANT_ID:-}
       IDENTITY_ALLOWED_HOSTS: ${IDENTITY_ALLOWED_HOSTS:-}
@@ -262,6 +262,7 @@ services:
       IDENTITY_API_INTERNAL_URL: http://identity-access:8030
       CATALOGUE_API_INTERNAL_URL: http://catalogue:8010
       INVENTORY_API_INTERNAL_URL: http://inventory:8040
+      ORDERS_API_INTERNAL_URL: http://orders:8060
       MEDIA_API_INTERNAL_URL: http://media:8020
       PRICING_API_INTERNAL_URL: http://pricing:8050
       TENANT_CONTEXT_BROKER_TOKEN: ${TENANT_CONTEXT_BROKER_TOKEN:?Run scripts/bootstrap_identity.py first}
@@ -413,6 +414,7 @@ services:
       CART_API_INTERNAL_URL: http://cart:8050
       ORDERS_API_INTERNAL_URL: http://orders:8060
       CHECKOUT_TAX_MODE: ${CHECKOUT_TAX_MODE:-included}
+      CHECKOUT_COD_TENANT_IDS: ${CHECKOUT_COD_TENANT_IDS:-[]}
       INVENTORY_API_INTERNAL_URL: http://inventory:8040
       ORDERS_CHECKOUT_TOKEN: ${ORDERS_CHECKOUT_TOKEN:-}
       PRICING_API_INTERNAL_URL: http://pricing:8050
@@ -439,6 +441,9 @@ services:
       context: ../../backend/services/orders
     environment:
       ORDERS_DB_HOST: postgres
+      CONTROL_PLANE_INTERNAL_URL: http://platform-control:8000
+      IDENTITY_API_INTERNAL_URL: http://identity-access:8030
+      TENANT_CONTEXT_BROKER_TOKEN: ${TENANT_CONTEXT_BROKER_TOKEN:?Run scripts/bootstrap_identity.py first}
       ORDERS_CHECKOUT_TOKEN: ${ORDERS_CHECKOUT_TOKEN:-}
       TENANT_CONTEXT_SIGNING_SECRET: ${TENANT_CONTEXT_SIGNING_SECRET:?Run scripts/bootstrap_identity.py first}
     volumes:

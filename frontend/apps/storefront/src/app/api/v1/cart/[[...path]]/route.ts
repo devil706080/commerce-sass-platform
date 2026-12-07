@@ -2,10 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { cartTenantContext } from "@/lib/tenant";
 
 import { withCartSummary } from "@/lib/cart-summary";
+import { cartCookieName as cookieName, cartIdPattern as uuid, guestTokenPattern as guestToken,
+  expireGuestCart, resolveCustomerCart } from "@/lib/customer-cart";
 
-const cookieName = "store_cart";
-const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-const guestToken = /^[A-Za-z0-9_-]{43}$/;
 const noStore = { "Cache-Control": "private, no-store" };
 
 function reply(body: unknown, status = 200) {
@@ -55,10 +54,14 @@ async function cart(request: NextRequest, { params }: { params: Promise<{ path?:
   }
 
   const [savedId, savedToken] = request.cookies.get(cookieName)?.value.split(".") ?? [];
+  const authorization = request.headers.get("authorization");
+  if (authorization && (!authorization.startsWith("Bearer ") || authorization.length > 8192)) {
+    return reply({ detail: "Invalid customer authorization" }, 401);
+  }
   let id = uuid.test(savedId ?? "") && guestToken.test(savedToken ?? "") ? savedId : "";
   let token = id ? savedToken : "";
-  if (!id && read) return reply({ lines: [], estimated_subtotal_cents: 0 });
-  if (!id && !add) return reply({ detail: "Cart not found" }, 404);
+  if (!authorization && !id && read) return reply({ lines: [], estimated_subtotal_cents: 0 });
+  if (!authorization && !id && !add) return reply({ detail: "Cart not found" }, 404);
 
   const base = process.env.CART_API_INTERNAL_URL?.replace(/\/$/, "");
   if (!base) return reply({ detail: "Cart is temporarily unavailable" }, 503);
@@ -67,6 +70,7 @@ async function cart(request: NextRequest, { params }: { params: Promise<{ path?:
     const send = (suffix: string, init: RequestInit) => fetch(`${base}/api/v1/carts${suffix}`, {
       ...init, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(7000),
       headers: { "X-Tenant-Context": context, "Content-Type": "application/json",
+        ...(authorization && { Authorization: authorization }),
         ...(suffix && token && { "X-Guest-Cart-Token": token }), ...init.headers },
     });
     let body: string | undefined;
@@ -84,6 +88,24 @@ async function cart(request: NextRequest, { params }: { params: Promise<{ path?:
         }
         body = JSON.stringify(add ? { product_id: input.product_id, quantity: input.quantity } : { quantity: input.quantity });
       }
+    }
+    if (authorization) {
+      const resolved = await resolveCustomerCart(request, base, context, authorization);
+      const cart = await resolved.json().catch(() => null);
+      if (!resolved.ok) return reply({ detail: typeof cart?.detail === "string" && resolved.status < 500
+        ? cart.detail : "Could not load your account cart" }, resolved.status < 500 ? resolved.status : 503);
+      if (!uuid.test(cart?.id ?? "")) throw new Error("Invalid customer cart response");
+      id = cart.id;
+      token = "";
+      const response = read ? resolved : await send(`/${id}/lines${line ? `/${path[1]}` : ""}`, {
+        method, body, headers: key ? { "Idempotency-Key": key } : undefined,
+      });
+      const data = read ? cart : await response.json().catch(() => null);
+      const result = response.ok ? reply(await withCartSummary(data))
+        : reply({ detail: response.status === 409 && typeof data?.detail === "string"
+          ? data.detail : "Cart request could not be completed" }, response.status < 500 ? response.status : 503);
+      if (savedId) expireGuestCart(result);
+      return result;
     }
     let created = false;
     async function createGuestCart() {

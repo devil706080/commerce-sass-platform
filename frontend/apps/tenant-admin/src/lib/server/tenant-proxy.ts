@@ -6,10 +6,14 @@ const services = {
   inventory: { key: "inventory_fixture", url: process.env.INVENTORY_API_INTERNAL_URL },
   media: { key: "media_fixture", url: process.env.MEDIA_API_INTERNAL_URL },
   pricing: { key: "pricing", url: process.env.PRICING_API_INTERNAL_URL },
+  orders: { key: "orders", url: process.env.ORDERS_API_INTERNAL_URL },
 } as const;
 
 export async function tenantProxy(request: NextRequest, context: { params: Promise<{ service: string; path: string[] }> }) {
   const { service, path } = await context.params;
+  if (service === "orders" && path.slice(0, 4).join("/") !== "api/v1/admin/orders") {
+    return Response.json({ detail: "Route unavailable" }, { status: 404 });
+  }
   const target = services[service as keyof typeof services];
   const controlPlane = process.env.CONTROL_PLANE_INTERNAL_URL;
   const brokerToken = process.env.TENANT_CONTEXT_BROKER_TOKEN;
@@ -32,7 +36,7 @@ export async function tenantProxy(request: NextRequest, context: { params: Promi
   const contentType = request.headers.get("content-type");
   const idempotencyKey = request.headers.get("idempotency-key");
   if (authorization) headers.set("authorization", authorization);
-  if (service !== "identity") {
+  if (service !== "identity" && service !== "orders") {
     if (!authorization || !services.identity.url) {
       return Response.json({ detail: "Authentication is required" }, { status: 401 });
     }

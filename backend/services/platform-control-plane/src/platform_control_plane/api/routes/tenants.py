@@ -6,10 +6,10 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from platform_control_plane.dependencies.database import get_session
-from platform_control_plane.dependencies.operator import Operator, require_operator
-from platform_control_plane.schemas.branding import generated_initials
-from platform_control_plane.schemas.tenant import (
+from platform_control_plane.api.dependencies import get_session
+from platform_control_plane.core.security import Operator, require_operator
+from platform_control_plane.api.schemas.branding import generated_initials
+from platform_control_plane.api.schemas.tenant import (
     TenantCreate,
     TenantOwnerContactUpdate,
     TenantResponse,

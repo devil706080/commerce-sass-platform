@@ -14,6 +14,8 @@ class Commerce(Protocol):
     def quote(self, checkout: Checkout) -> dict: ...
     def reserve(self, checkout: Checkout) -> dict: ...
     def create_order(self, checkout: Checkout) -> str: ...
+    def complete_cart(self, checkout: Checkout) -> None: ...
+    def confirm_cod(self, checkout: Checkout) -> None: ...
     def release(self, checkout: Checkout) -> None: ...
 
 
@@ -57,5 +59,15 @@ class CheckoutService:
                 case Stage.RELEASING:
                     self.commerce.release(checkout)
                     checkout = self.store.advance(checkout, Stage.FAILED, checkout.state)
-                case Stage.ORDER_CREATED | Stage.FAILED:
+                case Stage.ORDER_CREATED:
+                    if checkout.request.get("payment_method") == "COD" and not checkout.state.get("cod_confirmed"):
+                        self.commerce.confirm_cod(checkout)
+                        checkout = self.store.advance(checkout, Stage.ORDER_CREATED,
+                                                      {**checkout.state, "cod_confirmed": True})
+                    if not checkout.state.get("cart_completed"):
+                        self.commerce.complete_cart(checkout)
+                        checkout = self.store.advance(checkout, Stage.ORDER_CREATED,
+                                                      {**checkout.state, "cart_completed": True})
+                    return checkout
+                case Stage.FAILED:
                     return checkout

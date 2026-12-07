@@ -33,7 +33,9 @@ export function CheckoutForm() {
   useEffect(() => {
     if (status !== "ready") return;
     const controller = new AbortController();
-    void fetch("/api/v1/cart", { cache: "no-store", signal: controller.signal })
+    void customerAccessToken().then(token => fetch("/api/v1/cart", {
+      cache: "no-store", signal: controller.signal, headers: { Authorization: `Bearer ${token}` },
+    }))
       .then(async response => { if (response.ok) setEstimate(await response.json()); })
       .catch(() => { /* The estimate is optional. Checkout obtains its own quote. */ });
     return () => controller.abort();
@@ -91,9 +93,9 @@ export function CheckoutForm() {
   </section>;
 
   if (quote?.order_id) return <section className="checkout-panel checkout-access" aria-live="polite">
-    <h2 ref={heading} tabIndex={-1}>Pending order created</h2>
+    <h2 ref={heading} tabIndex={-1}>{quote.cod_confirmed ? "Order confirmed" : "Pending order created"}</h2>
     <p>Order reference <strong>{quote.order_id}</strong></p>
-    <p>Payment is pending. No payment has been collected.</p>
+    <p>{quote.cod_confirmed ? "Pay when your order arrives." : "Payment is pending. No payment has been collected."}</p>
     <Link className="button button-primary" href="/products">Continue shopping</Link>
   </section>;
 
@@ -112,12 +114,19 @@ export function CheckoutForm() {
           {step === 0 && <DeliveryFields address={address} update={(name, value) => {
             setAddress(current => ({ ...current, [name]: value })); setQuote(undefined); setError("");
           }} />}
-          {step === 1 && quote && <div className="checkout-option"><strong>Standard delivery</strong>
+          {step === 1 && quote && <><div className="checkout-option"><strong>Standard delivery</strong>
             <span>{quote.delivery_minor === 0 ? "Free" : money(quote.delivery_minor, quote.currency)}</span>
-            <p>{address.address_line}, {address.city}, {address.postal_code}</p></div>}
-          {step === 2 && <div className="checkout-option"><strong>Payment pending</strong>
-            <p>You can submit your order for review. No payment is collected at this step.</p></div>}
+            <p>{address.address_line}, {address.city}, {address.postal_code}</p></div>
+            <ul className="checkout-review">{quote.lines.map((line, index) => <li key={index}>
+              <span>{line.name} &times; {line.quantity}</span><strong>{money(line.line_total_minor, quote.currency)}</strong>
+            </li>)}</ul>
+          </>}
+          {step === 2 && <div className="checkout-option">
+            <strong>{quote?.payment_method === "COD" ? "Cash on delivery" : "Payment pending"}</strong>
+            <p>{quote?.payment_method === "COD" ? "Pay when your order arrives." : "No payment is collected at this step."}</p>
+          </div>}
           {step === 3 && quote && <>
+            {quote.payment_method === "COD" && <p>Payment method · Cash on delivery</p>}
             <ul className="checkout-review">{quote.lines.map((line, index) => <li key={index}>
               <span>{line.name} × {line.quantity}</span><strong>{money(line.line_total_minor, quote.currency)}</strong></li>)}</ul>
             <h3>Deliver to</h3><address>{address.recipient}<br />{address.address_line}<br />
@@ -135,7 +144,7 @@ export function CheckoutForm() {
           </button>}
         </div>
       </form>
-      <CheckoutSummary quote={quote} estimate={estimate} canEditCart={!attempt.current.key} />
+      <CheckoutSummary quote={quote} estimate={estimate} canEditCart={!busy && !confirmStarted} />
     </div>
   </>;
 }

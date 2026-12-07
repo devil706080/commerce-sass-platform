@@ -8,8 +8,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from media.api.routes import router
-from media.auth import Identity, require_media_identity
-from media.config import load_settings
+from media.core.security import Identity, require_media_identity
+from media.config.settings import load_settings
 from PIL import Image
 
 SECRET = "test-only-media-context-secret-at-least-32-bytes"
@@ -43,7 +43,7 @@ def media_app(tmp_path, monkeypatch):
             except KeyError:
                 raise LookupError("Media asset not found") from None
 
-    monkeypatch.setattr("media.service.MediaRepository", ScopedRepository)
+    monkeypatch.setattr("media.services.media.MediaRepository", ScopedRepository)
     app = FastAPI()
     app.state.settings = settings
     app.include_router(router)

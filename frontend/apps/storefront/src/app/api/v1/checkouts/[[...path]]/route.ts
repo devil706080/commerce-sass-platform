@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cartTenantContext, checkoutTenantContext } from "@/lib/tenant";
+import { cartCookieName, expireGuestCart, resolveCustomerCart } from "@/lib/customer-cart";
 
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -39,14 +40,19 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (!length || length > 4096) return reply({ detail: "Invalid address size" }, 413);
     const address = await request.json().catch(() => null);
     if (!address || typeof address !== "object" || Array.isArray(address)) return reply({ detail: "Invalid address" }, 422);
-    const [id, token] = request.cookies.get("store_cart")?.value.split(".") ?? [];
-    if (!uuid.test(id ?? "") || !/^[A-Za-z0-9_-]{43}$/.test(token ?? "")) return reply({ detail: "Add products to your cart first" }, 409);
-    const merged = await send(`${cartBase}/api/v1/carts/merge`, await cartTenantContext(),
-      { guest_cart_id: id, guest_token: token });
-    if (!merged.ok) return reply({ detail: "Cart could not be transferred to your account" }, merged.status);
-    const customerCart = await merged.json();
+    const resolved = await resolveCustomerCart(request, cartBase.replace(/\/$/, ""), await cartTenantContext(), authorization);
+    if (!resolved.ok) return reply({ detail: "Your account cart could not be loaded" }, resolved.status);
+    const customerCart = await resolved.json();
+    if (!uuid.test(customerCart?.id ?? "")) throw new Error("Invalid customer cart response");
+    if (!customerCart.lines?.length) {
+      const response = reply({ detail: "Add products to your cart first" }, 409);
+      if (request.cookies.has(cartCookieName)) expireGuestCart(response);
+      return response;
+    }
     const result = await send(`${base}/api/v1/checkouts`, checkoutContext, { address, cart_id: customerCart.id }, key);
-    return reply(result.ok ? await result.json() : { detail: "Could not prepare checkout. Check your delivery address and cart." }, result.status);
+    const response = reply(result.ok ? await result.json() : { detail: "Could not prepare checkout. Check your delivery address and cart." }, result.status);
+    if (request.cookies.has(cartCookieName)) expireGuestCart(response);
+    return response;
   } catch {
     return reply({ detail: "Checkout is temporarily unavailable" }, 503);
   }

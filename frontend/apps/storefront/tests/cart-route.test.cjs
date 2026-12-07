@@ -12,11 +12,16 @@ const source = readFileSync(join(__dirname, "../src/app/api/v1/cart/[[...path]]/
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
 });
+const customerCart = ts.transpileModule(readFileSync(join(__dirname, "../src/lib/customer-cart.ts"), "utf8"), {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+}).outputText;
 
 function route(fetch) {
   const exports = {};
+  const helper = {};
+  new Function("exports", "fetch", customerCart)(helper, fetch);
   new Function("require", "exports", "fetch", "process", outputText)(
-    (name) => name === "@/lib/tenant" ? { cartTenantContext: async () => "test-context" } : name === "@/lib/cart-summary" ? { withCartSummary: async cart => cart } : require(name),
+    (name) => name === "@/lib/tenant" ? { cartTenantContext: async () => "test-context" } : name === "@/lib/cart-summary" ? { withCartSummary: async cart => cart } : name === "@/lib/customer-cart" ? helper : require(name),
     exports, fetch, { env: { STOREFRONT_CART_ENABLED: "true", CART_API_INTERNAL_URL: "http://cart" } },
   );
   return exports;
@@ -67,6 +72,29 @@ test("reading a merged cart leaves its checkout retry cookie intact", async () =
   assert.equal(result.status, 200);
   assert.deepEqual((await result.json()).lines, []);
   assert.equal(result.headers.get("set-cookie"), null);
+});
+
+test("signed-in cart keeps active and saved lines after the guest cookie is retired", async () => {
+  const customer = { id: "156efdcd-dc48-4b0b-bceb-98030f1160d2", lines: [{ quantity: 2 }],
+    saved_lines: [{ quantity: 1 }] };
+  const api = route(async (url, init) => {
+    assert.equal(init.headers.Authorization, "Bearer test-customer");
+    if (url.endsWith("/merge")) {
+      assert.deepEqual(JSON.parse(init.body), { guest_cart_id: id, guest_token: guestToken });
+      return Response.json(customer);
+    }
+    assert.equal(url, "http://cart/api/v1/carts");
+    return Response.json({ cart: customer, guest_token: null }, { status: 201 });
+  });
+  for (const cookie of [`store_cart=${id}.${guestToken}`, ""]) {
+    const req = new NextRequest("http://store.example.test/api/v1/cart", {
+      headers: { authorization: "Bearer test-customer", cookie },
+    });
+    const result = await api.GET(req, { params: Promise.resolve({}) });
+    assert.equal(result.status, 200);
+    assert.deepEqual(await result.json(), customer);
+    if (cookie) assert.match(result.headers.get("set-cookie"), /Max-Age=0/);
+  }
 });
 
 test("stock conflicts and authorization denials never replace the cart", async () => {

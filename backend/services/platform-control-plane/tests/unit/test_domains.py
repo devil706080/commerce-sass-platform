@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from platform_control_plane.main import create_app
-from platform_control_plane.schemas.domain import DomainCreate
+from platform_control_plane.api.schemas.domain import DomainCreate
 
 
 def test_domain_normalization_and_validation():

@@ -6,9 +6,9 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from platform_control_plane.core.themes import THEMES
-from platform_control_plane.dependencies.database import get_session
-from platform_control_plane.dependencies.operator import Operator, require_operator
-from platform_control_plane.schemas.branding import (
+from platform_control_plane.api.dependencies import get_session
+from platform_control_plane.core.security import Operator, require_operator
+from platform_control_plane.api.schemas.branding import (
     BrandingInput,
     BrandingResponse,
     ThemeKey,

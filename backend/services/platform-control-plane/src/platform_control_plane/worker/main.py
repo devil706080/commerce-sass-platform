@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 
 import psycopg
 
-from platform_control_plane.core.config import WorkerSettings
+from platform_control_plane.config.settings import WorkerSettings
 from platform_control_plane.worker.provisioner import (
     create_database_infrastructure,
     database_identity,

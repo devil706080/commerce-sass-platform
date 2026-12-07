@@ -1,9 +1,9 @@
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request
-from catalogue.application.category_service import CategoryService
-from catalogue.dependencies.context import admin_context
-from catalogue.infrastructure.category_repository import CategoryRepository
-from catalogue.schemas.category import Category, CategoryCreate, CategoryUpdate
+from catalogue.services.category_service import CategoryService
+from catalogue.api.dependencies import admin_context
+from catalogue.repositories.category_repository import CategoryRepository
+from catalogue.api.schemas.category import Category, CategoryCreate, CategoryUpdate
 
 router = APIRouter(prefix="/api/v1/categories")
 def service(request: Request, _context=Depends(admin_context)) -> CategoryService:

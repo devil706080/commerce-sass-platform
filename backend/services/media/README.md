@@ -45,17 +45,14 @@ media/
 ├── uv.lock
 ├── Dockerfile
 ├── migrations/
-├── src/media/
-│   ├── api/
-│   ├── application/
-│   ├── domain/
-│   ├── infrastructure/
-│   └── config/
-└── tests/
-    ├── unit/
-    ├── integration/
-    ├── contract/
-    └── security/
+src/media/         Service package
+    api/           HTTP routes and request dependencies
+    config/        Runtime settings
+    core/          JWT verification and authorization
+    repositories/  PostgreSQL access
+    services/      Application workflows
+    main.py        FastAPI startup
+tests/             Service and security tests
 ```
 
 ## Rules

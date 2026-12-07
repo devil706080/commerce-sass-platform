@@ -3,12 +3,12 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
-from catalogue.dependencies.context import storefront_context
-from catalogue.infrastructure.extended_repository import ExtendedRepository
-from catalogue.infrastructure.product_repository import ProductRepository
-from catalogue.schemas.category import Category
-from catalogue.schemas.extended import Image
-from catalogue.schemas.product import Product
+from catalogue.api.dependencies import storefront_context
+from catalogue.repositories.extended_repository import ExtendedRepository
+from catalogue.repositories.product_repository import ProductRepository
+from catalogue.api.schemas.category import Category
+from catalogue.api.schemas.extended import Image
+from catalogue.api.schemas.product import Product
 
 router = APIRouter(prefix="/api/v1/store")
 StorefrontContext = Annotated[None, Depends(storefront_context)]

@@ -4,8 +4,8 @@ from uuid import UUID
 
 from cart.domain import CartConflict, CartForbidden
 from cart.repositories.postgres import CartRepository
-from cart.api.schemas import Cart, CartLine, ValidatedProduct
-from cart.core.security import new_guest_token, token_hash
+from cart.api.schemas import Cart, CartLine, CompletePurchase, ValidatedProduct
+from cart.core.security import new_guest_token, request_hash, token_hash
 
 
 class CommerceGateway(Protocol):
@@ -85,6 +85,26 @@ class CartService:
             self._authorize(repo.cart(cart_id), subject, guest_token)
             repo.clear(cart_id)
             return self._view(repo.cart(cart_id))
+
+    def complete_purchase(self, cart_id: UUID, purchase: CompletePurchase) -> None:
+        purchased = {str(line.id): line.quantity for line in purchase.lines}
+        if len(purchased) != len(purchase.lines):
+            raise CartConflict("Purchased cart lines must be unique")
+        with self.repository.mutation(cart_id) as repo:
+            row = repo.cart(cart_id)
+            self._authorize(row, purchase.customer_subject, None)
+            if not repo.claim(cart_id, "COMPLETE_PURCHASE", str(purchase.order_id), request_hash(purchased)):
+                return
+            for line in row["lines"]:
+                quantity = purchased.get(str(line["id"]))
+                if quantity is None or line["saved_for_later"]:
+                    continue
+                remaining = line["quantity"] - quantity
+                if remaining <= 0:
+                    repo.delete_line(cart_id, line["id"])
+                else:
+                    repo.update_quantity(cart_id, line["id"], remaining, line["available_quantity"],
+                                         line["estimated_unit_price_cents"])
 
     def merge(self, guest_cart_id: UUID, guest_token: str, subject: str | None) -> Cart:
         if not subject: raise CartForbidden("Customer authentication required")

@@ -1,3 +1,22 @@
+from enum import StrEnum
+
+
+class OrderStatus(StrEnum):
+    PENDING_PAYMENT = "PENDING_PAYMENT"
+    CONFIRMED = "CONFIRMED"
+    PACKED = "PACKED"
+    OUT_FOR_DELIVERY = "OUT_FOR_DELIVERY"
+    DELIVERED = "DELIVERED"
+
+
+def next_fulfilment_status(status: OrderStatus) -> OrderStatus | None:
+    return {
+        OrderStatus.CONFIRMED: OrderStatus.PACKED,
+        OrderStatus.PACKED: OrderStatus.OUT_FOR_DELIVERY,
+        OrderStatus.OUT_FOR_DELIVERY: OrderStatus.DELIVERED,
+    }.get(status)
+
+
 def purchase_snapshot(purchase: dict) -> dict:
     lines = purchase["lines"]
     subtotal = sum(line["unit_price_minor"] * line["quantity"] for line in lines)

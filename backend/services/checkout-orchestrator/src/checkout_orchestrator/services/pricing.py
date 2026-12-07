@@ -56,6 +56,6 @@ class PriceGateway:
         response.raise_for_status()
         quote = response.json()
         return {**quote, "cart_lines": [
-            {field: line[field] for field in ("product_id", "variant_id", "quantity", "sku", "name")}
+            {field: line[field] for field in ("id", "product_id", "variant_id", "quantity", "sku", "name")}
             for line in cart_data["lines"]
         ]}

@@ -17,6 +17,7 @@ from psycopg.rows import dict_row
 
 from orders.api.schemas import Order, Purchase
 from orders.domain import purchase_snapshot
+from orders.domain import OrderStatus
 from orders.main import app
 from orders.repositories.postgres import OrderRepository, PurchaseConflict
 
@@ -25,6 +26,7 @@ class OrdersTests(unittest.TestCase):
     def test_checkout_token_required(self):
         with patch.dict(os.environ, {"ORDERS_CHECKOUT_TOKEN": "test", "TENANT_CONTEXT_SIGNING_SECRET": "test"}):
             self.assertEqual(TestClient(app).get(f"/api/v1/orders/{uuid4()}").status_code, 403)
+            self.assertEqual(TestClient(app).post(f"/api/v1/orders/{uuid4()}/confirm-cod").status_code, 403)
 
     @unittest.skipUnless(os.getenv("ORDERS_TEST_DSN"), "Requires a disposable PostgreSQL database")
     def test_concurrent_retry_snapshot_outbox_and_isolation(self):
@@ -37,9 +39,10 @@ class OrdersTests(unittest.TestCase):
             for name in (schema, other):
                 identifier = sql.Identifier(name)
                 connection.execute(sql.SQL("CREATE SCHEMA {}").format(identifier))
-                connection.execute(sql.SQL(migration.read_text()).format(
-                    schema=identifier, runtime_role=sql.Identifier(connection.info.user),
-                ))
+                for source in sorted(migration.parent.glob("[0-9][0-9][0-9]_*.sql")):
+                    connection.execute(sql.SQL(source.read_text()).format(
+                        schema=identifier, runtime_role=sql.Identifier(connection.info.user),
+                    ))
         purchase = Purchase.model_validate(dict(
             quote_id=str(uuid4()), customer_subject="customer", currency="INR", delivery_minor=50,
             lines=[dict(product_id=str(uuid4()), name="Original name", sku="SKU",
@@ -78,6 +81,31 @@ class OrdersTests(unittest.TestCase):
             self.assertEqual(repo.execute("SELECT count(*) FROM {schema}.orders", ()).fetchone()["count"], 1)
             self.assertEqual(repo.execute("SELECT count(*) FROM {schema}.outbox", ()).fetchone()["count"], 1)
             self.assertIsNone(OrderRepository(connection, other).get(first.id))
+
+        with psycopg.connect(dsn, row_factory=dict_row) as connection:
+            repo = OrderRepository(connection, schema)
+            cod = purchase.model_copy(update={"quote_id": uuid4(), "payment_method": "COD"})
+            pending = repo.create(cod.quote_id, purchase_snapshot(cod.model_dump(mode="json")), uuid4(), "test-tenant")
+            self.assertEqual(pending["status"], "PENDING_PAYMENT")
+            for _ in range(2):
+                confirmed = repo.confirm_cod(pending["id"], "test-tenant")
+                self.assertEqual(confirmed["status"], "CONFIRMED")
+                self.assertIsNone(confirmed["cash_collected_at"])
+            self.assertEqual(repo.execute(
+                "SELECT count(*) AS count FROM {schema}.outbox WHERE order_id=%s AND event_type=%s",
+                (pending["id"], "order.confirmed.v1"),
+            ).fetchone()["count"], 1)
+            self.assertIsNone(OrderRepository(connection, other).confirm_cod(pending["id"], "other-tenant"))
+            with self.assertRaises(PurchaseConflict):
+                repo.fulfil(pending["id"], OrderStatus.DELIVERED)
+            with self.assertRaises(PurchaseConflict):
+                repo.fulfil(pending["id"], None)
+            for status in (OrderStatus.PACKED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED):
+                self.assertEqual(repo.fulfil(pending["id"], status)["status"], status)
+            self.assertIsNone(repo.list_orders(None, 20)[0]["cash_collected_at"])
+            collected = repo.fulfil(pending["id"], None)["cash_collected_at"]
+            self.assertIsNotNone(collected)
+            self.assertEqual(repo.fulfil(pending["id"], None)["cash_collected_at"], collected)
 
     @unittest.skipUnless(os.getenv("ORDERS_TEST_DSN"), "Requires a disposable PostgreSQL database")
     def test_api_tenant_scope_and_read_only_snapshot(self):

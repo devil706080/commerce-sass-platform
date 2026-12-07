@@ -1,10 +1,10 @@
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from catalogue.application.product_service import ProductService
-from catalogue.dependencies.context import admin_context
-from catalogue.infrastructure.product_repository import ProductRepository
-from catalogue.schemas.category import Category
-from catalogue.schemas.product import Product, ProductCreate, ProductUpdate
+from catalogue.services.product_service import ProductService
+from catalogue.api.dependencies import admin_context
+from catalogue.repositories.product_repository import ProductRepository
+from catalogue.api.schemas.category import Category
+from catalogue.api.schemas.product import Product, ProductCreate, ProductUpdate
 
 router = APIRouter(prefix="/api/v1/products")
 

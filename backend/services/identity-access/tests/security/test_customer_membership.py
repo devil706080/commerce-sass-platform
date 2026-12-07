@@ -13,7 +13,7 @@ from psycopg import sql
 
 from identity_access.config.settings import Settings
 from identity_access.api.routes import customer_me
-from identity_access.dependencies.tenant import require_tenant_host, require_storefront_tenant
+from identity_access.api.dependencies import require_tenant_host, require_storefront_tenant
 from identity_access.domain.models import AuthenticatedIdentity
 from identity_access.main import create_app
 

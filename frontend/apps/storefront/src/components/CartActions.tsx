@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ProductImage } from "./ProductImage";
 import { Icon } from "./Icon";
+import { customerAccessToken, customerSession } from "@/lib/customer-session";
 
 const cartApi = "/api/v1/cart";
 let pending: Promise<unknown> = Promise.resolve();
@@ -13,12 +14,16 @@ type Cart = { saved_lines?: CartLine[]; mrp_total_minor?: number | null; savings
 
 function cartRequest(path = "", method = "GET", payload?: object): Promise<Cart> {
   const work = async () => {
+    const customer = await customerSession();
+    const headers = new Headers();
+    if (customer === "ready") headers.set("Authorization", `Bearer ${await customerAccessToken()}`);
+    if (payload) {
+      headers.set("Content-Type", "application/json");
+      headers.set("Idempotency-Key", crypto.randomUUID());
+    }
     const response = await fetch(cartApi + path, {
-      method, cache: "no-store",
-      ...(payload && {
-        body: JSON.stringify(payload),
-        headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
-      }),
+      method, cache: "no-store", headers,
+      ...(payload && { body: JSON.stringify(payload) }),
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.detail || "Could not update the cart");

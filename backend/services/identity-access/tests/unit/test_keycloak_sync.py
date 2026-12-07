@@ -2,7 +2,7 @@ import os
 import unittest
 from unittest.mock import patch
 
-from identity_access.infrastructure import keycloak_sync
+from identity_access.services import keycloak_sync
 
 
 class KeycloakSyncTests(unittest.TestCase):

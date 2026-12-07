@@ -8,7 +8,12 @@ snapshot after pricing validation. Prices are integers in the stated currency's 
 Line tax is the total tax for that line. Orders derives subtotal, tax and total from the snapshot.
 
 - POST /api/v1/orders creates a PENDING_PAYMENT order. Send a UUID Idempotency-Key.
-- GET /api/v1/orders/{order_id} retrieves a pending order for the internal Checkout caller.
+- GET /api/v1/orders/{order_id} retrieves an order for the internal Checkout caller.
+- POST /api/v1/orders/{order_id}/confirm-cod promotes a COD order after Checkout commits inventory. It uses the same internal authorization as order creation.
+- GET /api/v1/admin/orders lists orders for active tenant owners and administrators with keyset pagination.
+- POST /api/v1/admin/orders/{order_id}/fulfilment advances confirmed COD orders through packing, dispatch, and delivery. POST /api/v1/admin/orders/{order_id}/collect-cash records collection separately after delivery.
+
+Set `CHECKOUT_COD_TENANT_IDS` to a JSON array of enabled tenant UUIDs before recreating Checkout. Apply Orders migration 002 for each enabled tenant. Checkout saves the order before committing inventory and reports completion after Orders confirms it. A retry reuses the same order and reservation. A COD order whose reservation expires before commitment remains pending for reconciliation.
 - Both routes require the internal Checkout token and a signed tenant context scoped to
   the orders-api audience and checkout channel. Checkout owns customer authentication and quote ownership.
 - An identical retry returns the original order. A quote can produce one order even with

@@ -7,7 +7,7 @@ from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 
 from identity_access.config.settings import Settings
-from identity_access.dependencies.tenant import require_tenant_host
+from identity_access.api.dependencies import require_tenant_host
 from identity_access.main import create_app
 
 SIGNING_SECRET = "test-only-tenant-context-secret-32-bytes-minimum"

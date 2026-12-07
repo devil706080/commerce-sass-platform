@@ -5,8 +5,8 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from sqlalchemy.exc import OperationalError
 
-from platform_control_plane.core.config import MigrationSettings, RuntimeSettings
-from platform_control_plane.dependencies.database import get_session
+from platform_control_plane.config.settings import MigrationSettings, RuntimeSettings
+from platform_control_plane.api.dependencies import get_session
 from platform_control_plane.main import create_app
 
 

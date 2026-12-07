@@ -12,13 +12,13 @@ from fastapi.testclient import TestClient
 from psycopg.rows import dict_row
 
 from pricing_promotions.api import routes
-from pricing_promotions.application.service import PricingService
+from pricing_promotions.services.pricing import PricingService
 from pricing_promotions.config.settings import Settings
-from pricing_promotions.dependencies.auth import AdminPrincipal, require_admin
-from pricing_promotions.dependencies.tenant import require_admin_context
+from pricing_promotions.core.security import AdminPrincipal, require_admin
+from pricing_promotions.api.dependencies import require_admin_context
 from pricing_promotions.domain.models import RequestedItem, ScheduleCommand
-from pricing_promotions.errors import PricingConflict
-from pricing_promotions.infrastructure.repository import PostgresPricingRepository, identifier
+from pricing_promotions.domain.errors import PricingConflict
+from pricing_promotions.repositories.postgres import PostgresPricingRepository, identifier
 
 
 @pytest.fixture

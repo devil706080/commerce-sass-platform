@@ -16,7 +16,7 @@ def test_signed_tokens_and_operator_role(monkeypatch):
     monkeypatch.setenv("OIDC_JWKS_URL", "https://issuer.example/keys")
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     monkeypatch.setattr(
-        "platform_control_plane.dependencies.operator.PyJWKClient",
+        "platform_control_plane.core.security.PyJWKClient",
         lambda *args, **kwargs: SimpleNamespace(
             get_signing_key_from_jwt=lambda token: SimpleNamespace(key=key.public_key())
         ),

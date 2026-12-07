@@ -14,6 +14,18 @@ Before any task, read: `README.md`, `docs/product/PRD.md`, the relevant section 
 - No cross-service ORM/domain/repository imports and no cross-database SQL joins.
 - Shared libraries are small, technical, versioned and intentionally limited; do not create a shared business-domain package.
 
+## Backend package layout
+
+Use the Orders package as the reference for active services. Keep FastAPI startup
+in `main.py`, HTTP routes, schemas and request dependencies in `api/`, runtime
+configuration in `config/settings.py`, and token verification in `core/security.py`.
+Keep workflows in `services/`, persistence in `repositories/`, and business
+types and rules in `domain.py` or `domain/` when several modules are needed.
+Keep SQL migrations at the service root and Python migration runners under the
+package's `migrations/`. Keep dedicated worker entry points separate from the API.
+Create packages when they have code to own. Preserve documented runtime and
+migration commands or update their callers together with a move.
+
 ## Non-negotiable architecture rules
 1. Multi-tenant SaaS, not a one-tenant Lifemac application.
 2. Tenant commerce data uses one opaque database per tenant with one schema per enabled service. Provision only enabled tenant/service schemas.

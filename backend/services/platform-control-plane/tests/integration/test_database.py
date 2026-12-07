@@ -6,7 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import sessionmaker
 
-from platform_control_plane.core.config import RuntimeSettings
+from platform_control_plane.config.settings import RuntimeSettings
 from platform_control_plane.database.engine import create_runtime_engine
 from platform_control_plane.database.session import session_scope
 from platform_control_plane.main import create_app

@@ -1,9 +1,9 @@
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request
-from catalogue.application.extended_service import ExtendedService
-from catalogue.dependencies.context import admin_context
-from catalogue.infrastructure.extended_repository import ExtendedRepository
-from catalogue.schemas.extended import Image, ImageCreate, ImageUpdate, Variant, VariantCreate, VariantUpdate, PriceRule, PriceRuleCreate, PriceRuleUpdate
+from catalogue.services.extended_service import ExtendedService
+from catalogue.api.dependencies import admin_context
+from catalogue.repositories.extended_repository import ExtendedRepository
+from catalogue.api.schemas.extended import Image, ImageCreate, ImageUpdate, Variant, VariantCreate, VariantUpdate, PriceRule, PriceRuleCreate, PriceRuleUpdate
 
 router=APIRouter(prefix="/api/v1/products")
 def service(request: Request, _context=Depends(admin_context)) -> ExtendedService:

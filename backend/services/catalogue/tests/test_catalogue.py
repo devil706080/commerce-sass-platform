@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from catalogue.schemas.extended import ImageCreate
+from catalogue.api.schemas.extended import ImageCreate
 
 
 @pytest.fixture

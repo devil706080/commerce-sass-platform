@@ -10,7 +10,7 @@ from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 
 from pricing_promotions.config.settings import Settings
-from pricing_promotions.dependencies.tenant import (
+from pricing_promotions.api.dependencies import (
     TenantRequestContext,
     require_admin_context,
     require_storefront_context,

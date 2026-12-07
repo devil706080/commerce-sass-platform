@@ -19,7 +19,7 @@ from platform_control_plane.api.routes import (
     tenant_context,
     tenants,
 )
-from platform_control_plane.core.config import RuntimeSettings
+from platform_control_plane.config.settings import RuntimeSettings
 from platform_control_plane.core.logging import log_event
 from platform_control_plane.database.engine import create_runtime_engine
 

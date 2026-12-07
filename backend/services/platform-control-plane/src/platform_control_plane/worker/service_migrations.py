@@ -4,7 +4,7 @@ from pathlib import Path
 import psycopg
 from psycopg import sql
 
-from platform_control_plane.core.config import WorkerSettings
+from platform_control_plane.config.settings import WorkerSettings
 
 OWNED_SERVICE_KEYS = (
     "catalogue_fixture",

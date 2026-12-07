@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from platform_control_plane.api.routes.tenant_context import router
-from platform_control_plane.dependencies.database import get_session
+from platform_control_plane.api.dependencies import get_session
 
 BROKER_TOKEN = "test-only-broker-token"
 SIGNING_SECRET = "test-only-signing-secret-at-least-32-bytes"
@@ -166,7 +166,7 @@ def test_storefront_context_is_limited_to_customer_facing_services():
             headers=headers,
         )
         denied = client.post(
-            "/_internal/tenant-context?service_key=identity_access&channel=storefront",
+            "/_internal/tenant-context?service_key=orders&channel=storefront",
             headers=headers,
         )
         inventory = client.post(

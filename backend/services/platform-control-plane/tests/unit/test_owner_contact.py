@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from platform_control_plane.schemas.tenant import TenantCreate, TenantOwnerContactUpdate
+from platform_control_plane.api.schemas.tenant import TenantCreate, TenantOwnerContactUpdate
 
 
 def test_owner_email_is_validated_and_normalized() -> None:

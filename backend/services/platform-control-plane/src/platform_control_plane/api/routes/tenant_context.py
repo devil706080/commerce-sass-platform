@@ -8,7 +8,7 @@ from pydantic import BaseModel, SecretStr
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from platform_control_plane.dependencies.database import get_session
+from platform_control_plane.api.dependencies import get_session
 
 router = APIRouter(prefix="/_internal", include_in_schema=False)
 SessionDep = Annotated[Session, Depends(get_session)]
@@ -107,9 +107,9 @@ def issue_tenant_context(
     authorization: Annotated[str | None, Header()] = None,
     forwarded_host: Annotated[str | None, Header(alias="X-Forwarded-Host")] = None,
 ) -> TenantContextResponse:
-    if service_key == "orders" and channel != "checkout":
-        raise HTTPException(status_code=403, detail="Orders requires the checkout channel")
-    if channel == "checkout" and service_key not in {"orders", "inventory_fixture"}:
+    if service_key == "orders" and channel not in {"checkout", "tenant_admin"}:
+        raise HTTPException(status_code=403, detail="Invalid Orders channel")
+    if channel == "checkout" and service_key not in {"cart", "orders", "inventory_fixture"}:
         raise HTTPException(status_code=403, detail="Service is unavailable through checkout")
     if channel == "checkout":
         expected = _secret(request, "orders_checkout_token")

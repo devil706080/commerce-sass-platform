@@ -24,10 +24,14 @@ def health():
 
 def view(checkout):
     quote = checkout.state.get("quote", {})
+    payment_method = checkout.request.get("payment_method")
+    cod_confirmed = checkout.state.get("cod_confirmed", False)
     names = {(item["product_id"], item["variant_id"]): item["name"] for item in quote.get("cart_lines", ())}
     return CheckoutResponse(
         id=checkout.id, stage=checkout.stage, currency=quote.get("currency"),
-        order_id=checkout.state.get("order_id"),
+        order_id=checkout.state.get("order_id") if payment_method != "COD" or cod_confirmed else None,
+        payment_method=payment_method,
+        cod_confirmed=cod_confirmed,
         total_minor=quote.get("total_minor"), delivery_minor=checkout.state.get("delivery_minor"),
         lines=tuple(ReviewLine(name=names[(line["product_id"], line["variant_id"])],
                                quantity=line["quantity"], line_total_minor=line["line_total_minor"])
@@ -46,7 +50,10 @@ def prepare_checkout(
         with connect(config, tenant) as database, httpx.Client(timeout=5) as client:
             service = CheckoutService(CheckoutRepository(database, tenant.schema),
                                       CommerceGateway(client, config, tenant, token))
-            return view(service.prepare(request_key, subject, payload.model_dump(mode="json", exclude_none=True)))
+            purchase = payload.model_dump(mode="json", exclude_none=True)
+            if tenant.id in config.checkout_cod_tenant_ids:
+                purchase["payment_method"] = "COD"
+            return view(service.prepare(request_key, subject, purchase))
     except CheckoutConflict as error:
         raise HTTPException(409, str(error)) from None
     except (psycopg.Error, httpx.HTTPError, jwt.PyJWTError, OSError, KeyError, ValueError):

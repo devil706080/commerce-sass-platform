@@ -9,6 +9,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from orders.config.settings import database_address, secrets_directory
+from orders.domain import OrderStatus, next_fulfilment_status
 
 
 class PurchaseConflict(Exception):
@@ -28,6 +29,63 @@ class OrderRepository:
             "SELECT id,status,snapshot FROM {schema}.orders WHERE id=%s", (order_id,),
         ).fetchone()
         return row
+
+    def confirm_cod(self, order_id: UUID, tenant_id: str) -> dict | None:
+        with self.connection.transaction():
+            row = self.execute(
+                "SELECT id,status,snapshot,cash_collected_at FROM {schema}.orders WHERE id=%s FOR UPDATE",
+                (order_id,),
+            ).fetchone()
+            if row is None:
+                return None
+            if row["snapshot"].get("payment_method") != "COD":
+                raise PurchaseConflict("Order does not use cash on delivery")
+            if row["status"] == OrderStatus.PENDING_PAYMENT:
+                row = self.execute(
+                    "UPDATE {schema}.orders SET status='CONFIRMED' WHERE id=%s "
+                    "RETURNING id,status,snapshot,cash_collected_at", (order_id,),
+                ).fetchone()
+                self.execute(
+                    "INSERT INTO {schema}.outbox (order_id,event_type,payload) VALUES (%s,%s,%s)",
+                    (order_id, "order.confirmed.v1",
+                     Jsonb({"order_id": str(order_id), "tenant_id": tenant_id})),
+                )
+            return row
+
+    def list_orders(self, cursor: UUID | None, limit: int) -> list[dict]:
+        return self.execute(
+            "SELECT id,status,snapshot,cash_collected_at FROM {schema}.orders "
+            "WHERE %s::uuid IS NULL OR (created_at,id) < "
+            "(SELECT created_at,id FROM {schema}.orders WHERE id=%s) "
+            "ORDER BY created_at DESC,id DESC LIMIT %s",
+            (cursor, cursor, limit),
+        ).fetchall()
+
+    def fulfil(self, order_id: UUID, target: OrderStatus | None) -> dict | None:
+        with self.connection.transaction():
+            row = self.execute(
+                "SELECT id,status,snapshot,cash_collected_at FROM {schema}.orders WHERE id=%s FOR UPDATE",
+                (order_id,),
+            ).fetchone()
+            if row is None:
+                return None
+            if row["snapshot"].get("payment_method") != "COD":
+                raise PurchaseConflict("Order does not use cash on delivery")
+            if target is None:
+                if row["status"] != OrderStatus.DELIVERED:
+                    raise PurchaseConflict("Cash collection requires a delivered order")
+                return self.execute(
+                    "UPDATE {schema}.orders SET cash_collected_at=COALESCE(cash_collected_at,now()) "
+                    "WHERE id=%s RETURNING id,status,snapshot,cash_collected_at", (order_id,),
+                ).fetchone()
+            if row["status"] == target:
+                return row
+            if next_fulfilment_status(row["status"]) != target:
+                raise PurchaseConflict("Invalid fulfilment transition")
+            return self.execute(
+                "UPDATE {schema}.orders SET status=%s WHERE id=%s "
+                "RETURNING id,status,snapshot,cash_collected_at", (target.value, order_id),
+            ).fetchone()
 
     def create(self, quote_id: UUID, snapshot: dict, request_key: UUID, tenant_id: str,
                expires_at: datetime | None = None) -> dict:

@@ -9,11 +9,11 @@ from identity_access.api.schemas import (
     MembershipResponse,
     MeResponse,
 )
-from identity_access.application.service import IdentityService
-from identity_access.dependencies.auth import require_identity
-from identity_access.dependencies.tenant import require_storefront_tenant, require_tenant_host
+from identity_access.services.identity import IdentityService
+from identity_access.core.security import require_identity
+from identity_access.api.dependencies import require_storefront_tenant, require_tenant_host
 from identity_access.domain.models import AuthenticatedIdentity, StaffRole
-from identity_access.infrastructure.repository import IdentityRepository
+from identity_access.repositories.postgres import IdentityRepository
 
 router = APIRouter(prefix="/api/v1", dependencies=[Depends(require_tenant_host)])
 IdentityDep = Annotated[AuthenticatedIdentity, Depends(require_identity)]

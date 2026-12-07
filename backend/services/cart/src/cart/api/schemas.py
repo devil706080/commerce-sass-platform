@@ -59,3 +59,14 @@ class MergeRequest(BaseModel):
     guest_token: str = Field(min_length=32, max_length=256)
 
 
+class PurchasedLine(BaseModel):
+    id: UUID
+    quantity: int = Field(ge=1, le=1000)
+
+
+class CompletePurchase(BaseModel):
+    order_id: UUID
+    customer_subject: str = Field(min_length=1, max_length=255)
+    lines: list[PurchasedLine] = Field(min_length=1, max_length=100)
+
+

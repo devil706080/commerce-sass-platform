@@ -7,10 +7,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from platform_control_plane.core.config import RuntimeSettings
+from platform_control_plane.config.settings import RuntimeSettings
 from platform_control_plane.database.engine import create_runtime_engine
-from platform_control_plane.dependencies.database import get_session
-from platform_control_plane.dependencies.operator import Operator, require_operator
+from platform_control_plane.api.dependencies import get_session
+from platform_control_plane.core.security import Operator, require_operator
 from platform_control_plane.main import create_app
 
 pytestmark = [

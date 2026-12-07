@@ -5,7 +5,7 @@ from uuid import uuid4
 import pytest
 
 from cart.domain import CartConflict, CartForbidden
-from cart.api.schemas import ValidatedProduct
+from cart.api.schemas import CompletePurchase, ValidatedProduct
 from cart.core.security import token_hash
 from cart.services.cart import CartService
 
@@ -53,6 +53,30 @@ def test_guest_cart_requires_its_secret_and_add_is_idempotent():
 def test_customer_subject_cannot_read_another_customers_cart():
     repo = Repository(); service = CartService(repo, Gateway()); cart, _ = service.create("customer-a")
     with pytest.raises(CartForbidden): service.get(cart.id, "customer-b", None)
+
+
+def test_checkout_removes_only_purchased_quantities_once():
+    from unittest.mock import Mock
+
+    repo = Repository()
+    repo.update_quantity = Mock()
+    repo.delete_line = Mock()
+    service = CartService(repo, Gateway())
+    cart, _ = service.create("customer-a")
+    bought, saved, added = uuid4(), uuid4(), uuid4()
+    repo.cart(cart.id)["lines"] = [
+        dict(id=bought, quantity=5, saved_for_later=False, available_quantity=8, estimated_unit_price_cents=1250),
+        dict(id=saved, quantity=2, saved_for_later=True),
+        dict(id=added, quantity=1, saved_for_later=False),
+    ]
+    purchase = CompletePurchase(order_id=uuid4(), customer_subject="customer-a",
+                                lines=[dict(id=bought, quantity=2), dict(id=saved, quantity=2)])
+    service.complete_purchase(cart.id, purchase)
+    service.complete_purchase(cart.id, purchase)
+    repo.update_quantity.assert_called_once_with(cart.id, bought, 3, 8, 1250)
+    repo.delete_line.assert_not_called()
+    with pytest.raises(CartForbidden):
+        service.complete_purchase(cart.id, purchase.model_copy(update={"customer_subject": "customer-b"}))
 
 
 def test_stock_limit_is_enforced():

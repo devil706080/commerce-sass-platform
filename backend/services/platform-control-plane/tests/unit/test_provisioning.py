@@ -6,8 +6,8 @@ from uuid import UUID, uuid4
 import pytest
 from pydantic import SecretStr, ValidationError
 
-from platform_control_plane.core.config import RuntimeSettings, WorkerSettings
-from platform_control_plane.schemas.provisioning import ProvisioningRequest
+from platform_control_plane.config.settings import RuntimeSettings, WorkerSettings
+from platform_control_plane.api.schemas.provisioning import ProvisioningRequest
 from platform_control_plane.worker.provisioner import database_identity, load_or_create_secrets
 from platform_control_plane.worker.service_migrations import (
     CATALOGUE_PRODUCT_RUNTIME_PRIVILEGES,
@@ -42,7 +42,7 @@ def test_database_identity_is_opaque_stable_and_service_scoped() -> None:
 
 def test_database_identity_rejects_unknown_service() -> None:
     with pytest.raises(ValueError, match="unsupported service"):
-        database_identity(uuid4(), "orders")
+        database_identity(uuid4(), "unknown_service")
 
 
 def test_identity_access_is_a_supported_provisioning_contract() -> None:

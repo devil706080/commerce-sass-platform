@@ -1,6 +1,7 @@
 from typing import Literal
 from functools import lru_cache
 from pathlib import Path
+from uuid import UUID
 
 from pydantic import AnyHttpUrl, Field, SecretStr
 from pydantic_settings import BaseSettings
@@ -19,6 +20,7 @@ class Settings(BaseSettings):
     inventory_api_internal_url: AnyHttpUrl | None = None
     orders_api_internal_url: AnyHttpUrl | None = None
     checkout_tax_mode: Literal["included"] | None = None
+    checkout_cod_tenant_ids: frozenset[UUID] = frozenset()
     orders_checkout_token: SecretStr | None = None
     checkout_db_host: str = "postgres"
     checkout_db_port: int = Field(default=5432, ge=1, le=65535)

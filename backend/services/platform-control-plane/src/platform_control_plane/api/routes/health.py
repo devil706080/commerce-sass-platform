@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from platform_control_plane.schemas.health import StatusResponse
+from platform_control_plane.api.schemas.health import StatusResponse
 
 router = APIRouter()
 

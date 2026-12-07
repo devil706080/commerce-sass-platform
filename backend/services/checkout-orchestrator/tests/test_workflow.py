@@ -38,6 +38,29 @@ class CheckoutWorkflowTests(unittest.TestCase):
         self.assertEqual(self.submit().stage, Stage.ORDER_CREATED)
         self.assertEqual(self.submit().state["order_id"], "order")
         self.commerce.create_order.assert_called_once()
+        self.commerce.complete_cart.assert_called_once()
+
+    def test_cart_timeout_retries_against_the_existing_order(self):
+        self.commerce.complete_cart.side_effect = [TimeoutError(), None]
+        with self.assertRaises(TimeoutError):
+            self.submit()
+        self.assertEqual(self.checkout.stage, Stage.ORDER_CREATED)
+        self.assertEqual(self.submit().state["order_id"], "order")
+        self.commerce.create_order.assert_called_once()
+        self.assertEqual(self.commerce.complete_cart.call_count, 2)
+
+    def test_cod_retry_confirms_stock_before_cart_cleanup(self):
+        self.checkout = replace(self.checkout, request={**self.checkout.request, "payment_method": "COD"})
+        self.commerce.confirm_cod.side_effect = [TimeoutError(), None]
+        with self.assertRaises(TimeoutError):
+            self.submit()
+        self.commerce.complete_cart.assert_not_called()
+        self.assertEqual(self.checkout.state["order_id"], "order")
+        self.assertTrue(self.submit().state["cod_confirmed"])
+        self.assertTrue(self.submit().state["cart_completed"])
+        self.commerce.create_order.assert_called_once()
+        self.commerce.complete_cart.assert_called_once()
+        self.assertEqual(self.commerce.confirm_cod.call_count, 2)
 
     def test_uncertain_order_outcome_preserves_reservation_for_retry(self):
         self.commerce.create_order.side_effect = [TimeoutError(), "order"]

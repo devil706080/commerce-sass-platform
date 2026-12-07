@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, StringConstraints
@@ -36,6 +36,8 @@ class CheckoutResponse(BaseModel):
     id: UUID
     stage: Stage
     order_id: UUID | None = None
+    payment_method: Literal["COD"] | None = None
+    cod_confirmed: bool = False
     currency: str | None = None
     total_minor: int | None = None
     delivery_minor: int | None = None

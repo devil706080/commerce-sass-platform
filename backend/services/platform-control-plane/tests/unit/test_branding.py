@@ -2,7 +2,7 @@ import pytest
 from pydantic import ValidationError
 
 from platform_control_plane.core.themes import THEMES
-from platform_control_plane.schemas.branding import BrandingInput, generated_initials, palette
+from platform_control_plane.api.schemas.branding import BrandingInput, generated_initials, palette
 
 
 def test_exactly_five_curated_light_themes_are_available():

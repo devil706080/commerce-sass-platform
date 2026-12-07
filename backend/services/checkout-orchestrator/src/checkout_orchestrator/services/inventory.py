@@ -43,3 +43,8 @@ class InventoryGateway:
 
     def release(self, checkout: Checkout) -> None:
         self.request(f"/{checkout.state['reservation_id']}/release")
+
+    def commit(self, checkout: Checkout) -> None:
+        reservation = self.request(f"/{checkout.state['reservation_id']}/commit")
+        if reservation["status"] != "COMMITTED":
+            raise CheckoutConflict("Stock commitment could not be verified")

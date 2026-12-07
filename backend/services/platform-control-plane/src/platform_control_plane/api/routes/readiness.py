@@ -6,8 +6,8 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from platform_control_plane.dependencies.database import get_session
-from platform_control_plane.schemas.health import StatusResponse
+from platform_control_plane.api.dependencies import get_session
+from platform_control_plane.api.schemas.health import StatusResponse
 
 router = APIRouter()
 

@@ -1,25 +1,13 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
-from media.auth import Identity, require_storefront_context, require_tenant_admin
-from media.service import MediaService
+from media.api.dependencies import admin_service, storefront_service
+from media.services.media import MediaService
 
 router = APIRouter()
-
-
-def admin_service(
-    request: Request, _identity: Annotated[Identity, Depends(require_tenant_admin)]
-) -> MediaService:
-    return MediaService(request.state.tenant_settings)
-
-
-def storefront_service(
-    request: Request, _context: Annotated[None, Depends(require_storefront_context)]
-) -> MediaService:
-    return MediaService(request.state.tenant_settings)
 
 
 def content_response(media: MediaService, asset_id: UUID) -> FileResponse:

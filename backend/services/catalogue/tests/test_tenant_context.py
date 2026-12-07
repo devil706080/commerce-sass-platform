@@ -9,8 +9,8 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.testclient import TestClient
 
 from catalogue.config.settings import Settings
-from catalogue.dependencies.auth import CatalogueIdentity, require_catalogue_admin
-from catalogue.dependencies.context import admin_context, storefront_context
+from catalogue.core.security import CatalogueIdentity, require_catalogue_admin
+from catalogue.api.dependencies import admin_context, storefront_context
 
 SIGNING_SECRET = "test-only-signing-secret-at-least-32-bytes"
 
