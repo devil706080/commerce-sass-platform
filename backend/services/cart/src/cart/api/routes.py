@@ -2,13 +2,14 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
-from cart.commerce import HttpCommerceGateway
+from cart.services.commerce import HttpCommerceGateway
 
-from cart.errors import CartConflict, CartForbidden, CartNotFound, CartUnavailable
-from cart.repository import CartRepository
-from cart.schemas import Cart, CartCreated, CartLineCreate, CartLineUpdate, MergeRequest, SavedLineUpdate
-from cart.security import Principal, request_context, request_hash
-from cart.service import CartService
+from cart.domain import CartConflict, CartForbidden, CartNotFound, CartUnavailable
+from cart.repositories.postgres import CartRepository
+from cart.api.schemas import Cart, CartCreated, CartLineCreate, CartLineUpdate, MergeRequest, SavedLineUpdate
+from cart.api.dependencies import Principal, request_context
+from cart.core.security import request_hash
+from cart.services.cart import CartService
 
 
 router = APIRouter(prefix="/api/v1/carts")

@@ -5,8 +5,8 @@ from uuid import UUID
 import psycopg
 from psycopg.rows import dict_row
 
-from cart.config import Settings
-from cart.errors import CartConflict, CartNotFound
+from cart.config.settings import Settings
+from cart.domain import CartConflict, CartNotFound
 
 
 def identifier(value: str) -> str:

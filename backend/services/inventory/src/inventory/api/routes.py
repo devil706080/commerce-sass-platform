@@ -2,10 +2,10 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
-from inventory.auth import InventoryIdentity
-from inventory.errors import InventoryConflict, InventoryNotFound
-from inventory.repository import InventoryRepository
-from inventory.schemas import (
+from inventory.core.security import InventoryIdentity
+from inventory.domain import InventoryConflict, InventoryNotFound
+from inventory.repositories.postgres import InventoryRepository
+from inventory.api.schemas import (
     AdjustmentCreate,
     Batch,
     BatchCreate,
@@ -21,8 +21,8 @@ from inventory.schemas import (
     Warehouse,
     WarehouseCreate,
 )
-from inventory.service import InventoryService
-from inventory.tenant_context import availability_context, checkout_reservation_context, inventory_context
+from inventory.services.inventory import InventoryService
+from inventory.api.dependencies import availability_context, checkout_reservation_context, inventory_context
 
 router = APIRouter(prefix="/api/v1")
 
@@ -161,3 +161,8 @@ def reserve_checkout(payload: ReservationCreate, inventory: InventoryService = D
 @router.post("/checkout/reservations/{reservation_id}/release", response_model=Reservation)
 def release_checkout(reservation_id: UUID, inventory: InventoryService = Depends(reservation_service)):
     return translate(lambda: inventory.release_checkout(reservation_id))
+
+
+@router.post("/checkout/reservations/{reservation_id}/commit", response_model=Reservation)
+def commit_checkout(reservation_id: UUID, inventory: InventoryService = Depends(reservation_service)):
+    return translate(lambda: inventory.commit_checkout(reservation_id))

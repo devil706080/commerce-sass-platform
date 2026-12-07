@@ -4,10 +4,10 @@ from uuid import uuid4
 
 import pytest
 
-from cart.errors import CartConflict, CartForbidden
-from cart.schemas import ValidatedProduct
-from cart.security import token_hash
-from cart.service import CartService
+from cart.domain import CartConflict, CartForbidden
+from cart.api.schemas import ValidatedProduct
+from cart.core.security import token_hash
+from cart.services.cart import CartService
 
 
 class Gateway:

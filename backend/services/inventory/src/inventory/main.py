@@ -2,8 +2,8 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from inventory.config import load_settings
-from inventory.routes import router
+from inventory.config.settings import load_settings
+from inventory.api.routes import router
 
 
 @asynccontextmanager

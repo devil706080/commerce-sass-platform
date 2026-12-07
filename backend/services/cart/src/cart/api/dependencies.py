@@ -1,6 +1,4 @@
-import hashlib
 import json
-import secrets
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote_plus
@@ -18,18 +16,6 @@ bearer = HTTPBearer(auto_error=False, bearerFormat="JWT")
 @dataclass(frozen=True)
 class Principal:
     subject: str | None
-
-
-def new_guest_token() -> str:
-    return secrets.token_urlsafe(32)
-
-
-def token_hash(token: str) -> str:
-    return hashlib.sha256(token.encode()).hexdigest()
-
-
-def request_hash(payload: object) -> str:
-    return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str).encode()).hexdigest()
 
 
 def request_context(

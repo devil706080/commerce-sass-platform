@@ -5,9 +5,9 @@ import httpx
 import jwt
 import pytest
 
-from cart.commerce import HttpCommerceGateway
-from cart.config import Settings
-from cart.errors import CartUnavailable
+from cart.services.commerce import HttpCommerceGateway
+from cart.config.settings import Settings
+from cart.domain import CartUnavailable
 
 
 @pytest.mark.parametrize("foreign_tenant", [False, True])

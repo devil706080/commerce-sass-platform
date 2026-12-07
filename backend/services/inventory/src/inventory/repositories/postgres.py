@@ -3,10 +3,10 @@ from uuid import UUID
 
 from psycopg.rows import dict_row
 
-from inventory.config import Settings
-from inventory.database import connect, identifier
-from inventory.errors import InventoryConflict, InventoryNotFound
-from inventory.schemas import (
+from inventory.config.settings import Settings
+from inventory.repositories.database import connect, identifier
+from inventory.domain import InventoryConflict, InventoryNotFound
+from inventory.api.schemas import (
     AdjustmentCreate,
     BatchCreate,
     BatchStatusUpdate,
@@ -372,7 +372,7 @@ class InventoryRepository:
 
     def get_reservation(self, reservation_id: UUID):
         with connect(self.settings) as db:
-            reservation = db.execute(f"SELECT id,idempotency_key,source_reference,status,expires_at FROM {self.schema}.reservations WHERE id=%s", (reservation_id,), row_factory=dict_row).fetchone()
+            reservation = db.execute(f"SELECT id,idempotency_key,source_reference,status,expires_at,actor_subject FROM {self.schema}.reservations WHERE id=%s", (reservation_id,), row_factory=dict_row).fetchone()
             if not reservation: raise InventoryNotFound("Reservation not found")
             reservation["lines"] = db.execute(f"SELECT rl.stock_item_id,s.sku,rl.quantity FROM {self.schema}.reservation_lines rl JOIN {self.schema}.stock_items s ON s.id=rl.stock_item_id WHERE rl.reservation_id=%s ORDER BY s.sku", (reservation_id,), row_factory=dict_row).fetchall()
             reservation["allocations"] = db.execute(

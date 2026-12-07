@@ -4,7 +4,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from inventory.schemas import AdjustmentCreate, BatchCreate, ReservationCreate, StockReceiptCreate
+from inventory.api.schemas import AdjustmentCreate, BatchCreate, ReservationCreate, StockReceiptCreate
 
 
 def test_reservation_rejects_duplicate_skus() -> None:

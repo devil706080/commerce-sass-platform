@@ -2,10 +2,10 @@ import hmac
 from typing import Protocol
 from uuid import UUID
 
-from cart.errors import CartConflict, CartForbidden
-from cart.repository import CartRepository
-from cart.schemas import Cart, CartLine, ValidatedProduct
-from cart.security import new_guest_token, token_hash
+from cart.domain import CartConflict, CartForbidden
+from cart.repositories.postgres import CartRepository
+from cart.api.schemas import Cart, CartLine, ValidatedProduct
+from cart.core.security import new_guest_token, token_hash
 
 
 class CommerceGateway(Protocol):

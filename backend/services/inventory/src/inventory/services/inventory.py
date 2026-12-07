@@ -1,9 +1,9 @@
 from uuid import UUID
 
-from inventory.errors import InventoryConflict, InventoryNotFound
+from inventory.domain import InventoryConflict, InventoryNotFound
 
-from inventory.repository import InventoryRepository
-from inventory.schemas import (
+from inventory.repositories.postgres import InventoryRepository
+from inventory.api.schemas import (
     AdjustmentCreate,
     BatchCreate,
     BatchStatusUpdate,
@@ -52,11 +52,20 @@ class InventoryService:
             raise InventoryConflict("Invalid checkout reservation reference") from None
         return self.reserve(payload, "checkout")
 
-    def release_checkout(self, reservation_id: UUID):
+    def _checkout_reservation(self, reservation_id: UUID):
         reservation = self.get_reservation(reservation_id)
-        if (reservation["idempotency_key"] != reservation["source_reference"]
+        if (reservation["actor_subject"] != "checkout"
+                or reservation["idempotency_key"] != reservation["source_reference"]
                 or not reservation["source_reference"].startswith("checkout:")):
             raise InventoryNotFound("Checkout reservation not found")
+        return reservation
+
+    def commit_checkout(self, reservation_id: UUID):
+        self._checkout_reservation(reservation_id)
+        return self.commit(reservation_id, "checkout")
+
+    def release_checkout(self, reservation_id: UUID):
+        self._checkout_reservation(reservation_id)
         try:
             return self.release(reservation_id, "checkout")
         except InventoryConflict:

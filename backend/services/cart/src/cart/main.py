@@ -3,8 +3,8 @@ from contextlib import asynccontextmanager
 import httpx
 from fastapi import FastAPI
 
-from cart.config import load_settings
-from cart.routes import router
+from cart.config.settings import load_settings
+from cart.api.routes import router
 
 
 @asynccontextmanager

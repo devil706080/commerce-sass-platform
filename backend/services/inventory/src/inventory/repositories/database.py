@@ -1,6 +1,6 @@
 import psycopg
 from fastapi import HTTPException
-from inventory.config import Settings
+from inventory.config.settings import Settings
 
 
 class InventoryConnection:

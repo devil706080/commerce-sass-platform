@@ -3,7 +3,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from cart.schemas import CartLineCreate
+from cart.api.schemas import CartLineCreate
 
 
 def test_line_quantity_is_bounded():

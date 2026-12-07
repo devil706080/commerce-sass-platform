@@ -1,4 +1,4 @@
-from cart.security import new_guest_token, request_hash, token_hash
+from cart.core.security import new_guest_token, request_hash, token_hash
 
 
 def test_guest_tokens_are_random_and_only_hashes_need_persisting():

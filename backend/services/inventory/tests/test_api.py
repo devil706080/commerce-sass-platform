@@ -7,8 +7,8 @@ import jwt
 from fastapi.testclient import TestClient
 
 from inventory.main import app
-from inventory.auth import InventoryIdentity, require_inventory_staff
-from inventory.repository import InventoryRepository
+from inventory.core.security import InventoryIdentity, require_inventory_staff
+from inventory.repositories.postgres import InventoryRepository
 
 
 def test_store_availability_is_tenant_scoped_and_cannot_grant_staff_access(tmp_path, monkeypatch):

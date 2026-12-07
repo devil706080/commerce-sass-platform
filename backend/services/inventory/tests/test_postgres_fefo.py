@@ -7,10 +7,10 @@ from uuid import uuid4
 import psycopg
 import pytest
 
-from inventory.config import Settings
-from inventory.errors import InventoryConflict
-from inventory.repository import InventoryRepository
-from inventory.schemas import (
+from inventory.config.settings import Settings
+from inventory.domain import InventoryConflict
+from inventory.repositories.postgres import InventoryRepository
+from inventory.api.schemas import (
     BatchCreate,
     ReservationCreate,
     StockItemCreate,

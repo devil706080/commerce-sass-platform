@@ -6,11 +6,11 @@ from uuid import uuid4
 import psycopg
 import pytest
 
-from cart.config import Settings
-from cart.errors import CartConflict
-from cart.repository import CartRepository
-from cart.schemas import ValidatedProduct
-from cart.service import CartService
+from cart.config.settings import Settings
+from cart.domain import CartConflict
+from cart.repositories.postgres import CartRepository
+from cart.api.schemas import ValidatedProduct
+from cart.services.cart import CartService
 
 
 def test_cart_serializes_adds_and_rolls_back_failed_idempotency_claims():

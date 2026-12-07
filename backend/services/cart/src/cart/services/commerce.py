@@ -4,9 +4,9 @@ import httpx
 import jwt
 from pydantic import BaseModel, Field, ValidationError
 
-from cart.config import Settings
-from cart.errors import CartConflict, CartUnavailable
-from cart.schemas import ValidatedProduct
+from cart.config.settings import Settings
+from cart.domain import CartConflict, CartUnavailable
+from cart.api.schemas import ValidatedProduct
 
 
 class PublishedProduct(BaseModel):

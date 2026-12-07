@@ -5,8 +5,8 @@ from urllib.parse import quote_plus
 import jwt
 from fastapi import Depends, Header, HTTPException, Request
 
-from inventory.auth import InventoryIdentity, require_inventory_staff
-from inventory.config import Settings
+from inventory.core.security import InventoryIdentity, require_inventory_staff
+from inventory.config.settings import Settings
 
 
 def inventory_context(
