@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -27,6 +28,8 @@ class Purchase(BaseModel):
     currency: str = Field(pattern=r"^[A-Z]{3}$")
     lines: list[PurchaseLine] = Field(min_length=1, max_length=100)
     delivery_minor: Amount
+    delivery_address: dict[str, Annotated[str, Field(min_length=1, max_length=150)]] | None = Field(default=None, max_length=8)
+    reservation_expires_at: datetime | None = None
 
 class Order(BaseModel):
     id: UUID

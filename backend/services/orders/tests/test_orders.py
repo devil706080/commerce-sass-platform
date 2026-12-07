@@ -1,5 +1,6 @@
 import json
 import os
+from datetime import datetime, timedelta, timezone
 from tempfile import TemporaryDirectory
 from time import time
 from unittest.mock import patch
@@ -59,6 +60,14 @@ class OrdersTests(unittest.TestCase):
         self.assertEqual({order.id for order in orders}, {first.id})
         self.assertEqual(first.snapshot["total_minor"], 2150)
         self.assertEqual(create((purchase, uuid4())).id, first.id)
+        deadline = datetime.now(timezone.utc) - timedelta(seconds=1)
+        with psycopg.connect(dsn, row_factory=dict_row) as connection:
+            repo = OrderRepository(connection, schema)
+            snapshot = purchase_snapshot(purchase.model_dump(mode="json"))
+            self.assertEqual(repo.create(purchase.quote_id, snapshot, request_key, "test-tenant", deadline)["id"], first.id)
+            with self.assertRaises(PurchaseConflict):
+                repo.create(uuid4(), snapshot, uuid4(), "test-tenant", deadline)
+
         with self.assertRaises(PurchaseConflict):
             create((purchase.model_copy(update={"delivery_minor": 75}), uuid4()))
         with self.assertRaises(PurchaseConflict):

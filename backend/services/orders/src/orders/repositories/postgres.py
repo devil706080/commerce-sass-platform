@@ -1,4 +1,5 @@
 import json
+from datetime import datetime
 from pathlib import Path
 from uuid import UUID
 
@@ -28,17 +29,22 @@ class OrderRepository:
         ).fetchone()
         return row
 
-    def create(self, quote_id: UUID, snapshot: dict, request_key: UUID, tenant_id: str) -> dict:
+    def create(self, quote_id: UUID, snapshot: dict, request_key: UUID, tenant_id: str,
+               expires_at: datetime | None = None) -> dict:
         with self.connection.transaction():
+            self.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                         (f"{self.schema.as_string(self.connection)}:order:{quote_id}",))
             created = self.execute(
-                "INSERT INTO {schema}.orders (quote_id,snapshot) VALUES (%s,%s) "
+                "INSERT INTO {schema}.orders (quote_id,snapshot) SELECT %s,%s WHERE %s::timestamptz IS NULL OR %s::timestamptz > clock_timestamp() "
                 "ON CONFLICT (quote_id) DO NOTHING RETURNING id,status,snapshot",
-                (quote_id, Jsonb(snapshot)),
+                (quote_id, Jsonb(snapshot), expires_at, expires_at),
             ).fetchone()
             row = created or self.execute(
                 "SELECT id,status,snapshot FROM {schema}.orders WHERE quote_id=%s",
                 (quote_id,),
             ).fetchone()
+            if row is None:
+                raise PurchaseConflict("Stock reservation expired")
             if row["snapshot"] != snapshot:
                 raise PurchaseConflict("Quote already used with a different snapshot")
 

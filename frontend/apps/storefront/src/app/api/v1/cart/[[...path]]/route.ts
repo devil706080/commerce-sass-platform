@@ -67,7 +67,7 @@ async function cart(request: NextRequest, { params }: { params: Promise<{ path?:
     const send = (suffix: string, init: RequestInit) => fetch(`${base}/api/v1/carts${suffix}`, {
       ...init, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(7000),
       headers: { "X-Tenant-Context": context, "Content-Type": "application/json",
-        ...(token && { "X-Guest-Cart-Token": token }), ...init.headers },
+        ...(suffix && token && { "X-Guest-Cart-Token": token }), ...init.headers },
     });
     let body: string | undefined;
     let key: string | null = null;
@@ -86,30 +86,48 @@ async function cart(request: NextRequest, { params }: { params: Promise<{ path?:
       }
     }
     let created = false;
-    if (!id) {
+    async function createGuestCart() {
       const response = await send("", { method: "POST" });
-      if (!response.ok) return reply({ detail: "Cart is temporarily unavailable" }, 503);
+      if (!response.ok) throw new Error("Guest cart unavailable");
       const result = await response.json();
       id = result.cart?.id;
       token = result.guest_token;
       if (!uuid.test(id ?? "") || !guestToken.test(token ?? "")) throw new Error("Invalid cart response");
       created = true;
     }
+    if (!id) await createGuestCart();
     const suffix = read ? "" : add ? "/lines" : `/lines/${path[1]}`;
-    const response = await send(`/${id}${suffix}`, {
+    const dispatch = () => send(`/${id}${suffix}`, {
       method, body, headers: key ? { "Idempotency-Key": key } : undefined,
     });
-    const data = await response.json().catch(() => null);
+    let response = await dispatch();
+    let data = await response.json().catch(() => null);
+    if (response.status === 409 && data?.detail === "Cart is not active") {
+      // A checkout retry may still need the merged guest handle. Rotate it only on a new add.
+      if (read) return reply({ lines: [], estimated_subtotal_cents: 0 });
+      if (add && !created) {
+        await createGuestCart();
+        response = await dispatch();
+        data = await response.json().catch(() => null);
+      }
+    }
     const downstreamMissing = read && [403, 404].includes(response.status);
     const result = downstreamMissing ? reply({ lines: [], estimated_subtotal_cents: 0 })
       : response.ok ? reply(await withCartSummary(data))
       : response.status === 409 && typeof data?.detail === "string" ? reply({ detail: data.detail }, 409)
       : reply({ detail: "Cart request could not be completed" }, response.status < 500 ? response.status : 503);
-    if (downstreamMissing) result.cookies.set(cookieName, "", { path: "/api/v1/cart", maxAge: 0 });
-    if (created) result.cookies.set(cookieName, `${id}.${token}`, {
-      httpOnly: true, sameSite: "lax", secure: protocol === "https", path: "/api/v1/cart",
-      maxAge: 60 * 60 * 24 * 14,
-    });
+    if (downstreamMissing) {
+      result.cookies.set(cookieName, "", { path: "/api/v1", maxAge: 0 });
+      result.headers.append("Set-Cookie", `${cookieName}=; Path=/api/v1/cart; Max-Age=0; HttpOnly; SameSite=Lax`);
+    }
+    if (created || response.ok) {
+      result.cookies.set(cookieName, `${id}.${token}`, {
+        httpOnly: true, sameSite: "lax", secure: protocol === "https", path: "/api/v1",
+        maxAge: 60 * 60 * 24 * 14,
+      });
+      // Expire the older, more specific path so it cannot shadow the replacement.
+      result.headers.append("Set-Cookie", `${cookieName}=; Path=/api/v1/cart; Max-Age=0; HttpOnly; SameSite=Lax`);
+    }
     return result;
   } catch {
     return reply({ detail: "Cart is temporarily unavailable" }, 503);

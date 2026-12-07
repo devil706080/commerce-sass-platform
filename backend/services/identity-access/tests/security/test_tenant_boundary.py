@@ -17,6 +17,7 @@ def tenant_context(
     tenant_id: str,
     *,
     audience: str = "identity-api",
+    channel: str = "tenant_admin",
     database_name: str = "tenant_a",
     secret_reference: str = "local-volume://tenant-a.json",
 ) -> str:
@@ -25,6 +26,7 @@ def tenant_context(
         {
             "iss": "platform-control-plane",
             "aud": audience,
+            "channel": channel,
             "iat": now,
             "exp": now + timedelta(minutes=1),
             "tenant_id": tenant_id,
@@ -98,3 +100,8 @@ def test_protected_api_is_documented_as_bearer_authenticated():
     schema = app.openapi()
     assert schema["components"]["securitySchemes"]["HTTPBearer"]["scheme"] == "bearer"
     assert schema["paths"]["/api/v1/me"]["get"]["security"] == [{"HTTPBearer": []}]
+
+def test_storefront_identity_context_cannot_enter_staff_routes(tmp_path: Path):
+    with TestClient(boundary_app(tmp_path)) as client:
+        token = tenant_context(str(uuid4()), channel="storefront")
+        assert client.get("/checked", headers={"X-Tenant-Context": token}).status_code == 401

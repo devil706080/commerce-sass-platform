@@ -89,11 +89,15 @@ class CartService:
     def merge(self, guest_cart_id: UUID, guest_token: str, subject: str | None) -> Cart:
         if not subject: raise CartForbidden("Customer authentication required")
         guest = self.repository.cart(guest_cart_id)
+        if guest["status"] == "MERGED":
+            return self._merged_cart(guest, guest_token, subject)
         self._authorize(guest, None, guest_token)
         customer_row = self.repository.create("CUSTOMER", None, subject)
         customer_id = customer_row["id"]
         with self.repository.mutation(guest_cart_id, customer_id) as repo:
             guest = repo.cart(guest_cart_id)
+            if guest["status"] == "MERGED":
+                return self._merged_cart(guest, guest_token, subject, repo)
             self._authorize(guest, None, guest_token)
             customer = repo.cart(customer_id)
             self._authorize(customer, subject, None)
@@ -111,6 +115,12 @@ class CartService:
                 merged.append({**product.model_dump(), "quantity": quantity})
             repo.merge(guest_cart_id, customer_id, merged)
             return self._view(repo.cart(customer_id))
+
+    def _merged_cart(self, guest: dict, token: str, subject: str, repository=None) -> Cart:
+        self._authorize({**guest, "status": "ACTIVE"}, None, token)
+        customer = (repository or self.repository).cart(guest["merged_into_cart_id"])
+        self._authorize(customer, subject, None)
+        return self._view(customer)
 
     @staticmethod
     def _check_quantity(quantity: int, product: ValidatedProduct) -> None:

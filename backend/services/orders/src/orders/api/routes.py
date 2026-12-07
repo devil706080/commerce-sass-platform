@@ -23,7 +23,12 @@ def create_order(
     access=Depends(authorize),
 ):
     try:
-        return OrderService(*access).create(purchase.quote_id, purchase.model_dump(mode="json"), request_key)
+        snapshot = purchase.model_dump(mode="json", exclude={"reservation_expires_at"})
+        if purchase.delivery_address is None:
+            snapshot.pop("delivery_address")
+        return OrderService(*access).create(
+            purchase.quote_id, snapshot, request_key, purchase.reservation_expires_at,
+        )
     except PurchaseConflict as error:
         raise HTTPException(409, str(error)) from None
 

@@ -174,7 +174,7 @@ services:
       KEYCLOAK_TENANT_ADMIN_CLIENT_ID: ${KEYCLOAK_TENANT_ADMIN_CLIENT_ID:-tenant-admin}
       KEYCLOAK_TENANT_ADMIN_AUDIENCES: ${KEYCLOAK_TENANT_ADMIN_AUDIENCES:-identity-api,catalogue-api,media-api,inventory-api,pricing-api}
       KEYCLOAK_STOREFRONT_CLIENT_ID: ${KEYCLOAK_STOREFRONT_CLIENT_ID:-storefront}
-      KEYCLOAK_STOREFRONT_AUDIENCES: ${KEYCLOAK_STOREFRONT_AUDIENCES:-identity-api,cart-api,pricing-api}
+      KEYCLOAK_STOREFRONT_AUDIENCES: ${KEYCLOAK_STOREFRONT_AUDIENCES:-identity-api,cart-api,pricing-api},checkout-api
       KEYCLOAK_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:?Run scripts/bootstrap_identity.py first}
       KEYCLOAK_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:?Run scripts/bootstrap_identity.py first}
       CONTROL_PLANE_INTERNAL_URL: http://platform-control:8000
@@ -319,6 +319,9 @@ services:
         NEXT_PUBLIC_KEYCLOAK_REALM: ${KEYCLOAK_REALM:-platform-local}
         NEXT_PUBLIC_KEYCLOAK_CLIENT_ID: ${KEYCLOAK_STOREFRONT_CLIENT_ID:-storefront}
     environment:
+      IDENTITY_API_INTERNAL_URL: http://identity-access:8030
+      STOREFRONT_CHECKOUT_ENABLED: ${STOREFRONT_CHECKOUT_ENABLED:-false}
+      CHECKOUT_API_INTERNAL_URL: http://checkout:8070
       CART_API_INTERNAL_URL: http://cart:8050
       STOREFRONT_CART_ENABLED: ${STOREFRONT_CART_ENABLED:-false}
       MEDIA_API_INTERNAL_URL: http://media:8020
@@ -373,6 +376,7 @@ services:
     build:
       context: ../../backend/services/cart
     environment:
+      IDENTITY_API_INTERNAL_URL: http://identity-access:8030
       CART_DB_HOST: postgres
       CART_OIDC_ISSUER: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}/realms/${KEYCLOAK_REALM:-platform-local}
       CART_OIDC_JWKS_URL: http://keycloak:8080/realms/${KEYCLOAK_REALM:-platform-local}/protocol/openid-connect/certs
@@ -391,6 +395,39 @@ services:
       postgres:
         condition: service_healthy
       platform-control:
+        condition: service_healthy
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+
+  checkout:
+    profiles: ["checkout"]
+    build:
+      context: ../../backend/services/checkout-orchestrator
+    environment:
+      IDENTITY_API_INTERNAL_URL: http://identity-access:8030
+      CHECKOUT_DB_HOST: postgres
+      CHECKOUT_OIDC_ISSUER: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}/realms/${KEYCLOAK_REALM:-platform-local}
+      CHECKOUT_OIDC_JWKS_URL: http://keycloak:8080/realms/${KEYCLOAK_REALM:-platform-local}/protocol/openid-connect/certs
+      CONTROL_PLANE_INTERNAL_URL: http://platform-control:8000
+      CART_API_INTERNAL_URL: http://cart:8050
+      ORDERS_API_INTERNAL_URL: http://orders:8060
+      CHECKOUT_TAX_MODE: ${CHECKOUT_TAX_MODE:-included}
+      INVENTORY_API_INTERNAL_URL: http://inventory:8040
+      ORDERS_CHECKOUT_TOKEN: ${ORDERS_CHECKOUT_TOKEN:-}
+      PRICING_API_INTERNAL_URL: http://pricing:8050
+      TENANT_CONTEXT_SIGNING_SECRET: ${TENANT_CONTEXT_SIGNING_SECRET:?Run scripts/bootstrap_identity.py first}
+      TENANT_CONTEXT_BROKER_TOKEN: ${TENANT_CONTEXT_BROKER_TOKEN:?Run scripts/bootstrap_identity.py first}
+    volumes:
+      - provisioned_secrets:/var/lib/platform-secrets:ro
+    group_add:
+      - "${PROVISIONED_SECRETS_READER_GID:?Configure PROVISIONED_SECRETS_READER_GID in .env}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      platform-control:
+        condition: service_healthy
+      cart:
         condition: service_healthy
     restart: unless-stopped
     security_opt:

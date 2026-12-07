@@ -234,3 +234,27 @@ class IdentityRepository:
             if not row or row["has_owner"]:
                 return False
             return row["pending_email"] in {None, email.casefold()}
+
+    def customer_membership(self, issuer: str, subject: str) -> dict | None:
+        with self.connection() as connection:
+            return connection.execute(
+                "SELECT subject, email, status FROM customer_memberships WHERE issuer=%s AND subject=%s",
+                (issuer, subject),
+            ).fetchone()
+
+    def list_customers(self, issuer: str, after: str, limit: int) -> list[dict]:
+        with self.connection() as connection:
+            return connection.execute(
+                "SELECT subject, email, status FROM customer_memberships "
+                "WHERE issuer=%s AND subject > %s ORDER BY subject LIMIT %s",
+                (issuer, after, limit),
+            ).fetchall()
+
+    def enroll_customer(self, issuer: str, subject: str, email: str) -> dict:
+        with self.connection() as connection:
+            return connection.execute(
+                "INSERT INTO customer_memberships (issuer, subject, email) VALUES (%s,%s,%s) "
+                "ON CONFLICT (issuer, subject) DO UPDATE SET status='ACTIVE' "
+                "RETURNING subject,email,status",
+                (issuer, subject, email),
+            ).fetchone()

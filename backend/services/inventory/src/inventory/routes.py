@@ -22,7 +22,7 @@ from inventory.schemas import (
     WarehouseCreate,
 )
 from inventory.service import InventoryService
-from inventory.tenant_context import availability_context, inventory_context
+from inventory.tenant_context import availability_context, checkout_reservation_context, inventory_context
 
 router = APIRouter(prefix="/api/v1")
 
@@ -133,7 +133,7 @@ def alerts(
 
 
 @router.post("/reservations", response_model=Reservation, status_code=201)
-def reserve(payload: ReservationCreate, identity: InventoryIdentity = Depends(inventory_context), inventory: InventoryService = Depends(service)): return translate(lambda: inventory.reserve(payload, identity.subject))
+def reserve(payload: ReservationCreate, identity: InventoryIdentity = Depends(inventory_context), inventory: InventoryService = Depends(service)): return translate(lambda: inventory.reserve_staff(payload, identity.subject))
 
 
 @router.get("/reservations/{reservation_id}", response_model=Reservation)
@@ -146,3 +146,18 @@ def release(reservation_id: UUID, identity: InventoryIdentity = Depends(inventor
 
 @router.post("/reservations/{reservation_id}/commit", response_model=Reservation)
 def commit(reservation_id: UUID, identity: InventoryIdentity = Depends(inventory_context), inventory: InventoryService = Depends(service)): return translate(lambda: inventory.commit(reservation_id, identity.subject))
+
+def reservation_service(
+    request: Request, _context: None = Depends(checkout_reservation_context),
+) -> InventoryService:
+    return InventoryService(InventoryRepository(request.state.tenant_settings))
+
+
+@router.post("/checkout/reservations", response_model=Reservation, status_code=201)
+def reserve_checkout(payload: ReservationCreate, inventory: InventoryService = Depends(reservation_service)):
+    return translate(lambda: inventory.reserve_checkout(payload))
+
+
+@router.post("/checkout/reservations/{reservation_id}/release", response_model=Reservation)
+def release_checkout(reservation_id: UUID, inventory: InventoryService = Depends(reservation_service)):
+    return translate(lambda: inventory.release_checkout(reservation_id))

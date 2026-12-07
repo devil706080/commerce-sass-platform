@@ -42,3 +42,14 @@ class MembershipResponse(BaseModel):
 class MeResponse(BaseModel):
     tenant_id: UUID
     membership: MembershipResponse
+
+
+class CustomerEnrollment(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    subject: UUID
+    email: str = Field(min_length=3, max_length=320)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        return InvitationCreate.normalize_email(value)

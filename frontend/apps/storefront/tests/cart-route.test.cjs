@@ -30,6 +30,59 @@ function request(origin, body) {
 }
 const context = { params: Promise.resolve({ path: ["lines"] }) };
 
+function addWithCookie() {
+  const req = request("http://store.example.test", { product_id: id, quantity: 1 });
+  req.cookies.set("store_cart", id + "." + guestToken);
+  return req;
+}
+
+test("adding after checkout rotates the inactive guest cart and replays the same item once", async () => {
+  const nextId = "156efdcd-dc48-4b0b-bceb-98030f1160d2";
+  const nextToken = "b".repeat(43);
+  const calls = [];
+  const api = route(async (url, init) => {
+    calls.push({ url, ...init });
+    if (calls.length === 1) return Response.json({ detail: "Cart is not active" }, { status: 409 });
+    if (calls.length === 2) return Response.json({ cart: { id: nextId }, guest_token: nextToken });
+    return Response.json({ id: nextId, lines: [{ quantity: 1 }] });
+  });
+  const result = await api.POST(addWithCookie(), context);
+  assert.equal(result.status, 200);
+  assert.deepEqual(calls.map(c => c.url), [
+    `http://cart/api/v1/carts/${id}/lines`, "http://cart/api/v1/carts", `http://cart/api/v1/carts/${nextId}/lines`,
+  ]);
+  assert.deepEqual(calls.map(c => c.headers["X-Guest-Cart-Token"]), [guestToken, undefined, nextToken]);
+  assert.equal(calls[0].headers["Idempotency-Key"], calls[2].headers["Idempotency-Key"]);
+  assert.equal(calls[0].body, calls[2].body);
+  assert.match(result.headers.get("set-cookie"), new RegExp(nextId));
+  assert.match(result.headers.get("set-cookie"), /Path=\/api\/v1\/cart; Max-Age=0/);
+});
+
+test("reading a merged cart leaves its checkout retry cookie intact", async () => {
+  const api = route(async () => Response.json({ detail: "Cart is not active" }, { status: 409 }));
+  const req = new NextRequest("http://store.example.test/api/v1/cart", {
+    headers: { host: "store.example.test", cookie: `store_cart=${id}.${guestToken}` },
+  });
+  const result = await api.GET(req, { params: Promise.resolve({}) });
+  assert.equal(result.status, 200);
+  assert.deepEqual((await result.json()).lines, []);
+  assert.equal(result.headers.get("set-cookie"), null);
+});
+
+test("stock conflicts and authorization denials never replace the cart", async () => {
+  for (const [status, detail] of [[409, "Only 1 units are currently available"], [403, "Cart access denied"]]) {
+    let calls = 0;
+    const api = route(async () => {
+      calls++;
+      return Response.json({ detail }, { status });
+    });
+    const result = await api.POST(addWithCookie(), context);
+    assert.equal(result.status, status);
+    assert.equal(result.headers.get("set-cookie"), null);
+    assert.equal(calls, 1);
+  }
+});
+
 test("guest cart cookie is HttpOnly and browser values cannot set the price", async () => {
   const visited = [];
   const api = route(async (target, init) => {

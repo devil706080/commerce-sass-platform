@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Icon } from "@/components/Icon";
-import { KeycloakSignIn } from "@/components/KeycloakSignIn";
+import { CustomerSignIn } from "@/components/CustomerSignIn";
 import { resolveTenantBrand } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Sign in" };
@@ -20,7 +20,7 @@ export default async function LoginPage() {
         <div className="login-card">
           <div className="login-card-header"><span className="brand-mark">{brand.shortName}</span><div><p>SECURE CUSTOMER ACCESS</p><h2>Sign in to {brand.name}</h2></div></div>
           <p className="login-intro">Continue to the trusted identity provider. We keep credentials outside the commerce application.</p>
-          <KeycloakSignIn />
+          <CustomerSignIn />
           <div className="login-divider"><span>or</span></div>
           <Link href="/products" className="guest-button">Continue browsing as guest</Link>
           <p className="login-terms">By continuing, you agree to the store’s terms and privacy notice.</p>

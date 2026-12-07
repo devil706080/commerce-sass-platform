@@ -9,11 +9,21 @@ from identity_access.config.settings import Settings
 
 
 def require_tenant_host(request: Request, tenant_context: str | None = Header(None, alias="X-Tenant-Context")) -> Settings:
+    return resolve_tenant(request, tenant_context, "identity-api", "tenant_admin")
+
+
+def require_storefront_tenant(request: Request, tenant_context: str | None = Header(None, alias="X-Tenant-Context")) -> Settings:
+    return resolve_tenant(request, tenant_context, "identity-storefront-api", "storefront")
+
+
+def resolve_tenant(request: Request, tenant_context: str | None, audience: str, channel: str) -> Settings:
     settings: Settings = request.app.state.settings
     if not tenant_context or not settings.tenant_context_signing_secret:
         raise HTTPException(status_code=404, detail="Tenant context not found")
     try:
-        claims = jwt.decode(tenant_context, settings.tenant_context_signing_secret, algorithms=["HS256"], audience="identity-api", issuer="platform-control-plane", options={"require": ["exp", "iat", "iss", "aud", "tenant_id", "hostname"]})
+        claims = jwt.decode(tenant_context, settings.tenant_context_signing_secret, algorithms=["HS256"], audience=audience, issuer="platform-control-plane", options={"require": ["exp", "iat", "iss", "aud", "tenant_id", "hostname"]})
+        if claims.get("channel") != channel:
+            raise ValueError("Invalid tenant channel")
         reference = str(claims["secret_reference"])
         filename = reference.removeprefix("local-volume://")
         if (

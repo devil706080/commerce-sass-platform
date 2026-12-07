@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from jwt import PyJWKClient
 
-from identity_access.api.routes import router
+from identity_access.api.routes import customer_router, router
 from identity_access.config.settings import Settings, load_settings
 
 
@@ -33,4 +33,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"status": "ok"}
 
     app.include_router(router)
+    app.include_router(customer_router)
     return app

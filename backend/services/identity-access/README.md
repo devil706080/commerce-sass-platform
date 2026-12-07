@@ -88,3 +88,25 @@ sessions, MFA, recovery, session revocation, invitation email delivery, staff ro
 or audit-event publication. Those require separately approved Identity increments and provider
 decisions. Tenant Admin consumes these APIs only through its server gateway and never writes
 Identity tables directly.
+
+## Tenant customer memberships
+
+Apply Identity migration 002 to each tenant with the Identity migrator before
+enabling customer login. The Identity service owns identity.customer_memberships.
+New tenant onboarding must run the Identity migration runner through version 002.
+
+A Keycloak account must have a verified email and the customer realm role.
+A tenant owner or admin registers its Keycloak user ID and email in Tenant Admin
+under Customers. Membership is keyed by the verified token's issuer and subject
+inside that tenant's database. Register the account independently in each store
+where it should have access. Passwords stay in Keycloak.
+
+Storefront pages require fresh interactive sign-in and validate tenant membership
+before showing the customer as signed in. Cart and Checkout verify the membership
+server-side on every authenticated request. Guest browsing and guest carts remain
+available. Keycloak still shares a realm across storefronts.
+
+Local rollout verified: Identity migration 002 is applied to Lifemac and LLP.
+With one Keycloak test identity, the live storefront membership API returned 200
+on Lifemac, 403 on LLP before enrollment, and 200 on LLP after independent
+enrollment. Temporary verification records were removed.

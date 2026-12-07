@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote_plus
 
+import httpx
 import jwt
 from fastapi import Header, HTTPException, Request, Security
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -64,8 +65,37 @@ def request_context(
         roles = identity.get("realm_access", {}).get("roles", [])
         if "customer" not in roles:
             raise HTTPException(status_code=403, detail="Customer role required")
-        return Principal(str(identity["sub"]))
+        subject = str(identity["sub"])
+        require_customer_membership(request, credentials.credentials, subject)
+        return Principal(subject)
     except HTTPException:
         raise
     except (jwt.PyJWTError, OSError, ValueError):
         raise HTTPException(status_code=401, detail="Invalid access token") from None
+
+def require_customer_membership(request: Request, token: str, subject: str) -> None:
+    settings = request.app.state.settings
+    if not all((settings.identity_url, settings.control_plane_url, settings.broker_token)):
+        raise HTTPException(503, "Customer membership verification unavailable")
+    try:
+        with httpx.Client(timeout=5) as client:
+            context = client.post(
+                f"{settings.control_plane_url}/_internal/tenant-context",
+                params={"service_key": "identity_access", "channel": "storefront"},
+                headers={"Authorization": f"Bearer {settings.broker_token}",
+                         "X-Forwarded-Host": request.state.tenant_hostname},
+            )
+            context.raise_for_status()
+            membership = client.get(
+                f"{settings.identity_url}/api/v1/customers/me",
+                headers={"Authorization": f"Bearer {token}",
+                         "X-Tenant-Context": context.json()["token"]},
+            )
+            if membership.status_code in (401, 403):
+                raise HTTPException(403, "This account is not registered with this store")
+            membership.raise_for_status()
+            record = membership.json()
+            if record.get("tenant_id") != request.state.tenant_id or record.get("subject") != subject:
+                raise HTTPException(403, "This account is not registered with this store")
+    except (httpx.HTTPError, KeyError, ValueError, AttributeError):
+        raise HTTPException(503, "Customer membership verification unavailable") from None

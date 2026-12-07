@@ -21,6 +21,7 @@ ServiceKey = Literal[
     "cart",
     "pricing",
     "orders",
+    "checkout",
 ]
 ContextChannel = Literal["tenant_admin", "storefront", "checkout"]
 AUDIENCES: dict[ServiceKey, str] = {
@@ -31,9 +32,10 @@ AUDIENCES: dict[ServiceKey, str] = {
     "cart": "cart-api",
     "pricing": "pricing-api",
     "orders": "orders-api",
+    "checkout": "checkout-api",
 }
 STOREFRONT_SERVICE_KEYS: frozenset[str] = frozenset(
-    {"catalogue_fixture", "cart", "pricing", "media_fixture", "inventory_fixture"}
+    {"catalogue_fixture", "cart", "pricing", "media_fixture", "inventory_fixture", "checkout", "identity_access"}
 )
 
 
@@ -105,8 +107,10 @@ def issue_tenant_context(
     authorization: Annotated[str | None, Header()] = None,
     forwarded_host: Annotated[str | None, Header(alias="X-Forwarded-Host")] = None,
 ) -> TenantContextResponse:
-    if (channel == "checkout") != (service_key == "orders"):
+    if service_key == "orders" and channel != "checkout":
         raise HTTPException(status_code=403, detail="Orders requires the checkout channel")
+    if channel == "checkout" and service_key not in {"orders", "inventory_fixture"}:
+        raise HTTPException(status_code=403, detail="Service is unavailable through checkout")
     if channel == "checkout":
         expected = _secret(request, "orders_checkout_token")
         supplied = authorization.removeprefix("Bearer ") if authorization else ""
@@ -114,6 +118,8 @@ def issue_tenant_context(
             raise HTTPException(status_code=401, detail="Checkout service authentication required")
     else:
         _require_broker(request, authorization)
+    if service_key == "checkout" and channel != "storefront":
+        raise HTTPException(status_code=403, detail="Checkout requires the storefront channel")
     if channel == "storefront" and service_key not in STOREFRONT_SERVICE_KEYS:
         raise HTTPException(
             status_code=403,
@@ -156,13 +162,17 @@ def issue_tenant_context(
         "aud": (
             "inventory-availability-api"
             if service_key == "inventory_fixture" and channel == "storefront"
+            else "inventory-reservations-api"
+            if service_key == "inventory_fixture" and channel == "checkout"
+            else "identity-storefront-api"
+            if service_key == "identity_access" and channel == "storefront"
             else AUDIENCES[service_key]
         ),
         "channel": channel,
         "iat": now,
         "exp": now + timedelta(seconds=60),
     }
-    if service_key == "identity_access" and owner_email:
+    if service_key == "identity_access" and channel == "tenant_admin" and owner_email:
         claims["initial_owner_email"] = owner_email
     token = jwt.encode(claims, _secret(request, "tenant_context_signing_secret"), algorithm="HS256")
     return TenantContextResponse(token=token)

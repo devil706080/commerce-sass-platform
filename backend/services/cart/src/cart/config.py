@@ -16,6 +16,7 @@ class Settings:
     db_port: int = 5432
     control_plane_url: str = ""
     broker_token: str = ""
+    identity_url: str = ""
     catalogue_url: str = ""
     pricing_url: str = ""
     inventory_url: str = ""
@@ -36,6 +37,7 @@ def load_settings() -> Settings:
         db_port=int(os.getenv("CART_DB_PORT", "5432")),
         control_plane_url=os.getenv("CONTROL_PLANE_INTERNAL_URL", "").rstrip("/"),
         broker_token=os.getenv("TENANT_CONTEXT_BROKER_TOKEN", ""),
+        identity_url=os.getenv("IDENTITY_API_INTERNAL_URL", "").rstrip("/"),
         catalogue_url=os.getenv("CATALOGUE_API_INTERNAL_URL", "").rstrip("/"),
         pricing_url=os.getenv("PRICING_API_INTERNAL_URL", "").rstrip("/"),
         inventory_url=os.getenv("INVENTORY_API_INTERNAL_URL", "").rstrip("/"),

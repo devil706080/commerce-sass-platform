@@ -54,7 +54,7 @@ export function AddToCart({ productId }: { productId: string }) {
   </div>;
 }
 
-export function CartContents() {
+export function CartContents({ checkoutEnabled }: { checkoutEnabled: boolean }) {
   const [cart, setCart] = useState<Cart>();
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -137,7 +137,7 @@ export function CartContents() {
           <div><dt>Delivery</dt><dd>Awaiting quote</dd></div>
           <div className="summary-total"><dt>Total payable</dt><dd>Pending delivery quote</dd></div>
         </dl>
-        <Link className="button button-primary" href="/products">Continue shopping <Icon name="arrow" /></Link>
+        <Link className="button button-primary" href={checkoutEnabled && count > 0 ? "/checkout" : "/products"}>{checkoutEnabled && count > 0 ? "Proceed to checkout" : "Continue shopping"} <Icon name="arrow" /></Link>
       </aside>
     </div>}
   </>;

@@ -1,5 +1,7 @@
 from uuid import UUID
 
+from inventory.errors import InventoryConflict, InventoryNotFound
+
 from inventory.repository import InventoryRepository
 from inventory.schemas import (
     AdjustmentCreate,
@@ -34,3 +36,31 @@ class InventoryService:
     def get_reservation(self, reservation_id: UUID): return self.repository.get_reservation(reservation_id)
     def release(self, reservation_id: UUID, actor: str): return self.repository.transition_reservation(reservation_id, "RELEASED", actor)
     def commit(self, reservation_id: UUID, actor: str): return self.repository.transition_reservation(reservation_id, "COMMITTED", actor)
+
+    def reserve_staff(self, payload: ReservationCreate, actor: str):
+        if payload.idempotency_key.startswith("checkout:") or payload.source_reference.startswith("checkout:"):
+            raise InventoryConflict("Checkout reservation reference is reserved")
+        return self.reserve(payload, actor)
+
+    def reserve_checkout(self, payload: ReservationCreate):
+        reference = payload.source_reference
+        if not reference.startswith("checkout:") or reference != payload.idempotency_key:
+            raise InventoryConflict("Checkout reservation reference required")
+        try:
+            UUID(reference.removeprefix("checkout:"))
+        except ValueError:
+            raise InventoryConflict("Invalid checkout reservation reference") from None
+        return self.reserve(payload, "checkout")
+
+    def release_checkout(self, reservation_id: UUID):
+        reservation = self.get_reservation(reservation_id)
+        if (reservation["idempotency_key"] != reservation["source_reference"]
+                or not reservation["source_reference"].startswith("checkout:")):
+            raise InventoryNotFound("Checkout reservation not found")
+        try:
+            return self.release(reservation_id, "checkout")
+        except InventoryConflict:
+            reservation = self.get_reservation(reservation_id)
+            if reservation["status"] == "EXPIRED":
+                return reservation
+            raise

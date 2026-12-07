@@ -25,6 +25,13 @@ def availability_context(
     _resolve_context(request, tenant_context, "inventory-availability-api", "storefront")
 
 
+def checkout_reservation_context(
+    request: Request,
+    tenant_context: str | None = Header(None, alias="X-Tenant-Context"),
+) -> None:
+    _resolve_context(request, tenant_context, "inventory-reservations-api", "checkout")
+
+
 def _resolve_context(
     request: Request, tenant_context: str | None, audience: str, channel: str
 ) -> None:
