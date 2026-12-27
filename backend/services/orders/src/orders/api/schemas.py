@@ -33,8 +33,16 @@ class Purchase(BaseModel):
     reservation_expires_at: datetime | None = None
     payment_method: Literal["COD"] | None = None
 
+class CustomerRequest(BaseModel):
+    rating: int | None = Field(default=None, strict=True, ge=1, le=5)
+    sku: str = Field(min_length=1, max_length=100)
+    kind: Literal["return", "replacement", "product_review", "seller_feedback", "delivery_feedback"]
+    message: str = Field(min_length=1, max_length=1000)
+
+
 class Order(BaseModel):
     id: UUID
+    requests: list[CustomerRequest] = Field(default_factory=list)
     status: OrderStatus
     snapshot: dict
     cash_collected_at: datetime | None = None
@@ -48,3 +56,34 @@ class FulfilmentUpdate(BaseModel):
 class OrderPage(BaseModel):
     items: list[Order]
     next_cursor: UUID | None = None
+
+
+class CustomerSnapshot(BaseModel):
+    subtotal_minor: int
+    delivery_minor: int
+    tax_minor: int
+    delivery_address: dict[str, str] | None = None
+    payment_method: str | None = None
+    currency: str
+    total_minor: int
+    lines: list[PurchaseLine]
+
+
+class CustomerOrder(BaseModel):
+    return_deadlines: dict[str,datetime] | None = None
+    id: UUID
+    created_at: datetime
+    requests: list[CustomerRequest] = Field(default_factory=list)
+    status: OrderStatus
+    snapshot: CustomerSnapshot
+
+
+class CustomerOrders(BaseModel):
+    items: list[CustomerOrder]
+    next_cursor: UUID | None
+
+
+
+
+class ReturnPolicy(BaseModel):
+    return_days: int = Field(strict=True, ge=0, le=365)

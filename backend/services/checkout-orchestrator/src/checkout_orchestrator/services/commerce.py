@@ -68,3 +68,13 @@ class CommerceGateway(PriceGateway):
             raise OrderRejected("Stock reservation expired")
         response.raise_for_status()
         return response.json()["id"]
+
+    def customer_orders(self, subject, order_id, cursor, q, days, unshipped):
+        base = str(self.config.orders_api_internal_url).rstrip("/")
+        response = self.client.get(f"{base}/_internal/customer-orders", headers={
+            "X-Tenant-Context": self.context("orders", "orders-api", "checkout"),
+            "X-Orders-Checkout-Token": self.config.orders_checkout_token.get_secret_value(),
+            "X-Customer-Subject": subject,
+        }, params={k: str(v) for k, v in {"order_id": order_id, "cursor": cursor, "q": q, "days": days, "unshipped": unshipped}.items() if v})
+        response.raise_for_status()
+        return response.json()

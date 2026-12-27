@@ -83,3 +83,60 @@ def confirm_checkout(checkout_id: UUID, config: Config, principal=Depends(access
         raise HTTPException(409, str(error)) from None
     except (psycopg.Error, httpx.HTTPError, jwt.PyJWTError, OSError, KeyError, ValueError):
         raise HTTPException(503, "Checkout confirmation is temporarily unavailable") from None
+
+
+@router.get("/api/v1/customer-orders")
+def customer_orders(config: Config, order_id: UUID | None = None, cursor: UUID | None = None,
+                    q: str = "", days: int = 0, unshipped: bool = False, principal=Depends(access)):
+    tenant, subject, token = principal
+    try:
+        with httpx.Client(timeout=5) as client:
+            return CommerceGateway(client, config, tenant, token).customer_orders(subject, order_id, cursor, q, days, unshipped)
+    except httpx.HTTPStatusError as error:
+        if error.response.status_code == 404:
+            raise HTTPException(404, "Order not found") from None
+        raise HTTPException(503, "Order history unavailable") from None
+    except (httpx.HTTPError, CheckoutConflict):
+        raise HTTPException(503, "Order history unavailable") from None
+
+
+@router.post("/api/v1/customer-orders/{order_id}/requests", status_code=201)
+def order_request(order_id: UUID, payload: dict, config: Config, principal=Depends(access)):
+    tenant, subject, token = principal
+    try:
+        with httpx.Client(timeout=5) as client:
+            gateway = CommerceGateway(client, config, tenant, token)
+            result = client.post(f"{str(config.orders_api_internal_url).rstrip('/')}/_internal/customer-orders/{order_id}/requests",
+                                 json=payload, headers={
+                                     "X-Customer-Subject": subject,
+                                     "X-Tenant-Context": gateway.context("orders", "orders-api", "checkout"),
+                                     "X-Orders-Checkout-Token": config.orders_checkout_token.get_secret_value(),
+                                 })
+            if result.status_code in (404, 409, 422):
+                raise HTTPException(result.status_code, "Order request unavailable or already submitted")
+            result.raise_for_status()
+            return result.json()
+    except (httpx.HTTPError, CheckoutConflict):
+        raise HTTPException(503, "Order requests temporarily unavailable") from None
+
+
+@router.get("/api/v1/products/{product_id}/reviews")
+def product_reviews(product_id: UUID, config: Config, context: Annotated[str, Header(alias="X-Tenant-Context")],
+                    rating: int | None = None, since: str | None = None, sort: str = "recent", offset: int = 0):
+    from checkout_orchestrator.core.security import checkout_tenant
+    try:
+        tenant = checkout_tenant(context,config)
+        with httpx.Client(timeout=5) as client:
+            gateway = CommerceGateway(client,config,tenant,None)
+            result = client.get(f"{str(config.orders_api_internal_url).rstrip('/')}/_internal/products/{product_id}/reviews",
+                headers={"X-Tenant-Context":gateway.context("orders","orders-api","checkout"),
+                         "X-Orders-Checkout-Token":config.orders_checkout_token.get_secret_value()},
+                params={k:v for k,v in dict(rating=rating,since=since,sort=sort,offset=offset).items() if v is not None})
+            if result.status_code == 422:
+                raise HTTPException(422,"Invalid review filter")
+            result.raise_for_status()
+            return result.json()
+    except (ValueError,PermissionError,jwt.PyJWTError):
+        raise HTTPException(403,"Store context unavailable") from None
+    except (httpx.HTTPError,CheckoutConflict):
+        raise HTTPException(503,"Reviews unavailable") from None

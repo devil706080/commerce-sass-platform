@@ -6,6 +6,7 @@ import { getAccessToken } from "@/lib/keycloak";
 type Order = {
   id: string;
   status: string;
+  requests?: {sku:string;kind:string;message:string}[];
   cash_collected_at: string | null;
   snapshot: {
     payment_method?: "COD";
@@ -76,6 +77,8 @@ export function OrdersWorkspace() {
         {cod && <p>{order.cash_collected_at ? "Cash collected" : "Cash due on delivery"}</p>}
         {address && <p>{[address.recipient, address.address_line, address.city, address.region,
           address.postal_code, address.country_code, address.phone].filter(Boolean).join(", ")}</p>}
+        {Boolean(order.requests?.length) && <section><h3>Customer requests and feedback</h3>
+          {order.requests?.map(r=><p key={r.kind+r.sku}><strong>{r.kind.replaceAll("_"," ")} ({r.sku})</strong> {r.message}</p>)}</section>}
         <ul>{order.snapshot.lines.map(line => <li key={line.sku}>{line.name} × {line.quantity}</li>)}</ul>
         {cod && transition && <button type="button" className="table-action" disabled={busy}
           onClick={() => void update(order, transition[0])}>{transition[1]}</button>}

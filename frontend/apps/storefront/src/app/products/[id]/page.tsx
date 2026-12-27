@@ -1,3 +1,4 @@
+import { ProductReviews } from "@/components/ProductReviews";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -12,7 +13,17 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   catch { return { title: "Product" }; }
 }
 
-export default async function ProductDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ProductDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string,string | undefined>> }) {
+  const query = await searchParams;
+  const { fromOrders } = query;
+  const orderQuery = new URLSearchParams();
+  if (typeof fromOrders === "string") {
+    const source = new URLSearchParams(fromOrders);
+    for (const key of ["order_id", "cursor", "q", "days", "unshipped"]) {
+      const value = source.get(key);
+      if (value) orderQuery.set(key, value);
+    }
+  }
   let product;
   try { product = await getProduct((await params).id); }
   catch (error) { if (error instanceof Error && error.message === "Product not found") notFound(); throw error; }
@@ -21,6 +32,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
   catch (error) { if (!(error instanceof PricingUnavailableError)) throw error; }
   return (
     <div className="product-page shell">
+      {fromOrders !== undefined && <Link className="checkout-edit" href={`/orders?${orderQuery}`}>Back to my orders</Link>}
       <nav className="breadcrumbs" aria-label="Breadcrumb"><Link href="/">Home</Link><span>/</span><Link href="/products">Catalogue</Link><span>/</span><span>{product.name}</span></nav>
       <div className="product-detail">
         <div className="product-detail-art"><ProductImage id={product.id} name={product.name} eager /></div>
@@ -34,6 +46,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
           <div className="detail-actions"><Link href="/products" className="button button-primary">Continue shopping</Link><Link href="/login" className="button button-secondary"><Icon name="user" /> Sign in</Link></div>
         </div>
       </div>
+      <ProductReviews productId={product.id} query={query}/>
     </div>
   );
 }

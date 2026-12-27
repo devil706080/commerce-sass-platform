@@ -31,7 +31,7 @@ export function CustomerSignIn() {
   }
 
   if (status === "authenticated") {
-    return <div className="auth-success"><span>✓</span><h2>You are signed in</h2><p>You can continue shopping with this store account.</p><Link className="button button-primary" href="/">Continue shopping</Link><button type="button" className="text-button" onClick={signOut}>Sign out</button></div>;
+    return <div className="auth-success"><span>✓</span><h2>You are signed in</h2><p>You can continue shopping with this store account.</p><Link className="button button-primary" href="/orders">My orders</Link><button type="button" className="text-button" onClick={signOut}>Sign out</button></div>;
   }
 
   return (

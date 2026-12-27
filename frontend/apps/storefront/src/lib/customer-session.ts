@@ -64,3 +64,9 @@ export async function signOutCustomer() {
   sessionStorage.removeItem(marker);
   await client.logout({ redirectUri: window.location.origin + "/" });
 }
+
+export async function customerProfile() {
+  if (await customerSession() !== "ready") return null;
+  const claims = (await provider()).idTokenParsed;
+  return { name: claims?.name || claims?.preferred_username, email: claims?.email };
+}

@@ -52,6 +52,8 @@ Read the runbook before running commands. Do not run `docker compose down -v` un
 
 ## Seven-day purchasing MVP tracker
 
+**Local purchasing MVP — Complete (7 of 7 milestones).**
+
 The MVP covers browsing, cart, checkout, cash on delivery, and tenant admin order handling with manual fulfilment. Each day is a delivery target. Update its status and record the verification result as work progresses.
 
 | Day | Milestone | Status | Verification or exit check |
@@ -65,3 +67,37 @@ The MVP covers browsing, cart, checkout, cash on delivery, and tenant admin orde
 | 7 | Verify deployment and complete MVP acceptance | Complete (local MVP) | Compose configuration and all 18 running containers verified. All 23 HTTP smoke checks passed. Storefront flags, COD tenant IDs, and the shared Checkout credential were persisted in ignored local configuration and verified against the running deployment. The [purchasing runbook](docs/runbooks/LOCAL_SETUP.md#purchasing-mvp-on-the-provisioned-local-stack) records the walkthrough, Day 5 browser confirmation, and live API verification. |
 
 Online payment, reviews, wishlist, and advanced analytics are outside the seven-day MVP baseline.
+
+### Pharmacy platform follow-up tracker
+
+| Milestone | Status | Completion check |
+| --- | --- | --- |
+| My Orders and customer tracking | Implemented locally; browser acceptance pending | Storefront and Tenant Admin production builds passed. All 14 storefront regression tests passed. Rollback-only database checks passed in both local tenants for customer ownership, search, unshipped filtering, return/replacement conflicts and saved feedback. Signed-in browser acceptance and direct-link cross-tenant verification remain open. |
+| Medicine catalogue and search enhancements | Planned | Shoppers can find medicines by ingredient, strength, form and pack size within their tenant. |
+| Prescription review | Planned | Tenant staff can review private prescriptions and enforce approval for restricted items. |
+| Delivery and after-sales | Planned | Customers can check serviceability, track delivery and follow cancellation or return requests. |
+| Tenant-configured online payments | Planned | Verify payment confirmation, refunds and reconciliation per tenant. |
+| SaaS operational readiness | Planned | Verify staff permissions, audit history, tenant restore and concurrent workload targets. |
+
+
+
+
+
+2. What is still pending
+
+| Priority | Module | Remaining functionality |
+|---|---|---|
+| 1 | Pharmacy catalogue | Manufacturer, composition, strength, dosage form, pack size, prescription requirements |
+| 2 | Advanced search | Suggestions, brand filters, medicine composition search |
+| 3 | Prescription management | Upload, pharmacist verification, approval and rejection |
+| 4 | Customer accounts | Google login, mobile OTP, saved addresses, profile management |
+| 5 | Wishlist | Persistent favourites and move to cart |
+| 6 | Returns and cancellations | Admin approval, pickup, replacement, refund processing |
+| 7 | Payment service | Razorpay, UPI, cards, tenant-specific payment configuration |
+| 8 | Shipping | Pincode availability, delivery charges, delivery estimates |
+| 9 | Notifications | Email, SMS and order updates |
+| 10 | Invoice management | Downloadable invoices and tax breakdown |
+| 11 | Promotions | Coupons, campaign management and offers |
+| 12 | Analytics | Revenue, sales, customers and product performance |
+| 13 | SaaS management | Subscription plans, tenant billing, feature permissions |
+| 14 | Production readiness | Load testing, monitoring, backups, recovery and security hardening |

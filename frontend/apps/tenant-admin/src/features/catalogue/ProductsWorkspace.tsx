@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { Modal } from "@/features/operations/Modal";
+import { ProductReturnPolicy } from "./ProductReturnPolicy";
 import { ProductPricingEditor } from "@/features/pricing/ProductPricingEditor";
 import {
   catalogueApi, Category, deleteUploadedImage, mediaAssetId,
@@ -165,6 +166,7 @@ export function ProductsWorkspace({ onOpenInventory }: { onOpenInventory: () => 
 
 function ProductEditor({ product, categories, assigned, images, busy, close, save, remove, removeImage, onPricingChanged }: { product: Product; categories: Category[]; assigned: Category[]; images: ProductImage[]; busy: string; close: () => void; save: (event: FormEvent<HTMLFormElement>) => void; remove: () => void; removeImage: (image: ProductImage) => void; onPricingChanged: (schedules: PriceSchedule[]) => void }) {
   return <Modal title={`Manage ${product.name}`} eyebrow="PRODUCT DETAILS" close={close}>
+    <ProductReturnPolicy key={product.id} productId={product.id} />
     <ProductPricingEditor productId={product.id} onChanged={onPricingChanged} />
     <form className="admin-form editor-form" onSubmit={save}>
       <label>Name<input name="name" required defaultValue={product.name} /></label><label>SKU<input value={product.sku} disabled /></label>

@@ -94,6 +94,7 @@ export function CheckoutForm() {
 
   if (quote?.order_id) return <section className="checkout-panel checkout-access" aria-live="polite">
     <h2 ref={heading} tabIndex={-1}>{quote.cod_confirmed ? "Order confirmed" : "Pending order created"}</h2>
+    <Link href={`/orders?order_id=${quote.order_id}`}>Track this order</Link>
     <p>Order reference <strong>{quote.order_id}</strong></p>
     <p>{quote.cod_confirmed ? "Pay when your order arrives." : "Payment is pending. No payment has been collected."}</p>
     <Link className="button button-primary" href="/products">Continue shopping</Link>

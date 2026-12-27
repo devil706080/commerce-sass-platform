@@ -1,3 +1,4 @@
+import { AccountMenu } from "./AccountMenu";
 import Link from "next/link";
 import type { CatalogueCategory, TenantBrand } from "@/lib/types";
 import { Icon } from "./Icon";
@@ -22,7 +23,7 @@ export function Header({ brand, categories }: { brand: TenantBrand; categories: 
           <button type="submit" aria-label="Search"><Icon name="search" /></button>
         </form>
         <nav className="header-actions" aria-label="Customer actions">
-          <Link href="/login" className="account-link"><Icon name="user" /><span>Account</span></Link>
+          <AccountMenu />
           <button className="icon-button" type="button" aria-label="Wishlist unavailable until account service is enabled"><Icon name="heart" /></button>
           {process.env.STOREFRONT_CART_ENABLED === "true" && <Link href="/cart" className="icon-button" aria-label="Shopping cart"><Icon name="cart" /></Link>}
         </nav>
