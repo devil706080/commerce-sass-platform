@@ -3,6 +3,17 @@ import psycopg
 from catalogue.repositories.database import connect, quote_identifier
 from catalogue.api.schemas.product import Product, ProductCreate, ProductUpdate
 
+PRODUCT_FIELDS = (
+    "id", "sku", "name", "description", "price_cents", "published",
+    "manufacturer", "composition", "strength", "dosage_form", "pack_size", "prescription_required",
+)
+PRODUCT_COLUMNS = ", ".join(PRODUCT_FIELDS)
+
+
+def product_from_row(row) -> Product:
+    return Product.model_validate(dict(zip(PRODUCT_FIELDS, row, strict=True)))
+
+
 class ProductRepository:
     def __init__(self, settings):
         self.settings = settings
@@ -24,36 +35,51 @@ class ProductRepository:
             params.append(category_slug)
         where = " WHERE " + " AND ".join(clauses) if clauses else ""
         with connect(self.settings) as db:
-            rows = db.execute(f"SELECT id,sku,name,description,price_cents,published FROM {self.table}{where} ORDER BY name LIMIT %s OFFSET %s", [*params, limit, offset]).fetchall()
-        return [Product(id=r[0], sku=r[1], name=r[2], description=r[3], price_cents=r[4], published=r[5]) for r in rows]
+            rows = db.execute(f"SELECT {PRODUCT_COLUMNS} FROM {self.table}{where} ORDER BY name LIMIT %s OFFSET %s", [*params, limit, offset]).fetchall()
+        return [product_from_row(r) for r in rows]
 
     def get(self, product_id) -> Product:
         with connect(self.settings) as db:
-            row = db.execute(f"SELECT id,sku,name,description,price_cents,published FROM {self.table} WHERE id = %s", (product_id,)).fetchone()
+            row = db.execute(f"SELECT {PRODUCT_COLUMNS} FROM {self.table} WHERE id = %s", (product_id,)).fetchone()
         if row is None:
             raise LookupError("Product not found")
-        return Product(id=row[0], sku=row[1], name=row[2], description=row[3], price_cents=row[4], published=row[5])
+        return product_from_row(row)
 
     def create(self, payload: ProductCreate) -> Product:
         try:
             with connect(self.settings) as db:
-                row = db.execute(f"INSERT INTO {self.table} (id,sku,name,description,price_cents,published) VALUES (%s,%s,%s,%s,%s,%s) RETURNING id,sku,name,description,price_cents,published", (uuid4(), payload.sku, payload.name, payload.description, payload.price_cents, payload.published)).fetchone()
+                if payload.prescription_required and payload.published:
+                    raise ValueError("Prescription products must remain drafts until review is available")
+                values = payload.model_dump()
+                placeholders = ", ".join(["%s"] * len(values))
+                row = db.execute(
+                    f"INSERT INTO {self.table} (id, {', '.join(values)}) VALUES (%s, {placeholders}) "
+                    f"RETURNING {PRODUCT_COLUMNS}", [uuid4(), *values.values()],
+                ).fetchone()
                 db.commit()
         except psycopg.errors.UniqueViolation as exc:
             raise ValueError("A product with this SKU already exists") from exc
-        return Product(id=row[0], sku=row[1], name=row[2], description=row[3], price_cents=row[4], published=row[5])
+        return product_from_row(row)
 
     def update(self, product_id, payload: ProductUpdate) -> Product:
         values = payload.model_dump(exclude_unset=True)
         if not values:
             raise ValueError("At least one product field is required")
+        if values.get("prescription_required") and not values.get("published"):
+            values["published"] = False
         assignments = ", ".join(f"{key} = %s" for key in values)
         with connect(self.settings) as db:
-            row = db.execute(f"UPDATE {self.table} SET {assignments} WHERE id = %s RETURNING id,sku,name,description,price_cents,published", [*values.values(), product_id]).fetchone()
+            if values.get("published") and values.get("prescription_required", True):
+                current = db.execute(
+                    f"SELECT prescription_required FROM {self.table} WHERE id=%s FOR UPDATE", (product_id,),
+                ).fetchone()
+                if current and (values.get("prescription_required") or current[0]):
+                    raise ValueError("Prescription products must remain drafts until review is available")
+            row = db.execute(f"UPDATE {self.table} SET {assignments} WHERE id = %s RETURNING {PRODUCT_COLUMNS}", [*values.values(), product_id]).fetchone()
             if row is None:
                 raise LookupError("Product not found")
             db.commit()
-        return Product(id=row[0], sku=row[1], name=row[2], description=row[3], price_cents=row[4], published=row[5])
+        return product_from_row(row)
 
     def delete(self, product_id) -> None:
         with connect(self.settings) as db:

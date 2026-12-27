@@ -1,8 +1,17 @@
+export type ProductDetails = {
+  manufacturer?: string | null;
+  composition?: string | null;
+  strength?: string | null;
+  dosage_form?: string | null;
+  pack_size?: string | null;
+  prescription_required?: boolean;
+};
+
 import { getAccessToken } from "./keycloak";
 
 export type Category = { id: string; name: string; slug: string; description: string | null };
-export type Product = { id: string; sku: string; name: string; description: string | null; price_cents: number; published: boolean };
-export type ProductInput = { sku: string; name: string; description?: string; price_cents: number; published: boolean };
+export type Product = ProductDetails & { id: string; sku: string; name: string; description: string | null; price_cents: number; published: boolean };
+export type ProductInput = ProductDetails & { sku: string; name: string; description?: string; price_cents: number; published: boolean };
 export type CategoryInput = { name: string; slug: string; description?: string };
 export type ProductImage = { id: string; url: string; alt_text: string | null; sort_order: number };
 

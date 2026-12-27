@@ -1,4 +1,13 @@
-export type CatalogueProduct = {
+export type ProductDetails = {
+  manufacturer?: string | null;
+  composition?: string | null;
+  strength?: string | null;
+  dosage_form?: string | null;
+  pack_size?: string | null;
+  prescription_required?: boolean;
+};
+
+export type CatalogueProduct = ProductDetails & {
   id: string;
   sku: string;
   name: string;

@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { Modal } from "@/features/operations/Modal";
+import { PharmacyFields, pharmacyValues } from "./PharmacyFields";
 import { ProductReturnPolicy } from "./ProductReturnPolicy";
 import { ProductPricingEditor } from "@/features/pricing/ProductPricingEditor";
 import {
@@ -71,13 +72,20 @@ export function ProductsWorkspace({ onOpenInventory }: { onOpenInventory: () => 
     if (!validCurrency(form.currency)) { setError("Enter the supported two-decimal currency code used by your store."); return; }
     if (mrp === null || sellingPrice === null || sellingPrice > mrp || !Number.isInteger(opening) || opening < 0) { setError("Enter valid prices, ensure selling price does not exceed MRP, and use a non-negative opening stock."); return; }
     if (form.trackingMode === "BATCH_EXPIRY" && opening > 0 && !form.lotNumber.trim()) { setError("A lot number is required for batch-tracked opening stock."); return; }
+    const createForm = event.currentTarget;
+    const details = pharmacyValues(new FormData(createForm));
+    if (details.prescription_required && form.published) {
+      setError("Clear Publish to save a prescription product as a draft.");
+      return;
+    }
     await execute("create-product", async () => {
-      const product = await catalogueApi.createProduct({ sku: form.sku.trim().toUpperCase(), name: form.name.trim(), description: form.description.trim() || undefined, price_cents: sellingPrice, published: false });
+      const product = await catalogueApi.createProduct({ ...details, sku: form.sku.trim().toUpperCase(), name: form.name.trim(), description: form.description.trim() || undefined, price_cents: sellingPrice, published: false });
       await Promise.all(form.categoryIds.map((id) => catalogueApi.attachCategory(product.id, id)));
       if (form.image) await addImage(product, form.image, 0);
       try {
         await pricingApi.setBasePrice({ product_id: product.id, variant_id: null, currency: form.currency, mrp_minor: mrp, selling_price_minor: sellingPrice });
       } catch (cause) {
+        createForm.reset();
         setForm(blankForm);
         throw new Error(`${product.name} was saved as a draft, but pricing setup needs attention. Open the product's Manage editor to retry. ${message(cause)}`);
       }
@@ -92,6 +100,7 @@ export function ProductsWorkspace({ onOpenInventory }: { onOpenInventory: () => 
         throw new Error(`${product.name} was saved as a draft, but inventory setup needs attention. Open Inventory to retry. ${message(cause)}`);
       }
       if (form.published) await catalogueApi.updateProduct(product.id, { published: true });
+      createForm.reset();
       setForm(blankForm); return `${product.name} was created and inventory tracking is ready.`;
     });
   }
@@ -101,8 +110,9 @@ export function ProductsWorkspace({ onOpenInventory }: { onOpenInventory: () => 
     await execute(`edit-${editing.id}`, async () => {
       const name = String(data.get("name")).trim();
       const published = data.get("published") === "on";
+      if (published && data.has("prescription_required")) throw new Error("Clear Publish to save a prescription product as a draft.");
       if (published && !hasActivePrice(await pricingApi.schedules(editing.id))) throw new Error("Create an active price before publishing this product.");
-      await catalogueApi.updateProduct(editing.id, { name, description: String(data.get("description")).trim(), published });
+      await catalogueApi.updateProduct(editing.id, { ...pharmacyValues(data), name, description: String(data.get("description")).trim(), published });
       const selected = data.getAll("categories").map(String); const existing = new Set((assignments[editing.id] ?? []).map((item) => item.id));
       await Promise.all([...selected.filter((id) => !existing.has(id)).map((id) => catalogueApi.attachCategory(editing.id, id)), ...[...existing].filter((id) => !selected.includes(id)).map((id) => catalogueApi.detachCategory(editing.id, id))]);
       const file = data.get("image"); if (file instanceof File && file.size) await addImage(editing, file, (images[editing.id] ?? []).length);
@@ -138,6 +148,7 @@ export function ProductsWorkspace({ onOpenInventory }: { onOpenInventory: () => 
       <label>Low-stock alert<input required type="number" min="0" step="1" value={form.lowStockThreshold} onChange={(event) => setForm({ ...form, lowStockThreshold: event.target.value })} /></label>
       {form.trackingMode === "BATCH_EXPIRY" && <><label>Opening lot number<input required={Number(form.openingStock) > 0} maxLength={120} value={form.lotNumber} onChange={(event) => setForm({ ...form, lotNumber: event.target.value })} /></label><label>Manufactured <em>Optional</em><input type="date" value={form.manufacturedOn} onChange={(event) => setForm({ ...form, manufacturedOn: event.target.value })} /></label><label>Expiry date <em>Recommended</em><input type="date" value={form.expiresOn} onChange={(event) => setForm({ ...form, expiresOn: event.target.value })} /></label></>}
       <label>Supplier reference <em>Optional</em><input maxLength={160} value={form.reference} onChange={(event) => setForm({ ...form, reference: event.target.value })} /></label>
+      <PharmacyFields />
       <label className="full-width">Description <em>Optional</em><textarea maxLength={2000} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
       <fieldset className="full-width"><legend>Categories</legend><div className="checkbox-grid">{categories.map((category) => <label className="checkbox-label" key={category.id}><input type="checkbox" checked={form.categoryIds.includes(category.id)} onChange={() => setForm({ ...form, categoryIds: form.categoryIds.includes(category.id) ? form.categoryIds.filter((id) => id !== category.id) : [...form.categoryIds, category.id] })} />{category.name}</label>)}</div></fieldset>
       <label className="full-width image-picker"><span>Primary image <em>Optional · JPEG, PNG or WebP · max 5 MB</em></span><input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setForm({ ...form, image: event.target.files?.[0] ?? null })} /></label>
@@ -170,6 +181,7 @@ function ProductEditor({ product, categories, assigned, images, busy, close, sav
     <ProductPricingEditor productId={product.id} onChanged={onPricingChanged} />
     <form className="admin-form editor-form" onSubmit={save}>
       <label>Name<input name="name" required defaultValue={product.name} /></label><label>SKU<input value={product.sku} disabled /></label>
+      <PharmacyFields product={product} />
       <label className="full-width">Description<textarea name="description" defaultValue={product.description ?? ""} /></label>
       <fieldset className="full-width"><legend>Categories</legend><div className="checkbox-grid">{categories.map((category) => <label className="checkbox-label" key={category.id}><input name="categories" type="checkbox" value={category.id} defaultChecked={assigned.some((item) => item.id === category.id)} />{category.name}</label>)}</div></fieldset>
       <label className="full-width image-picker"><span>Add another image</span><input name="image" type="file" accept="image/jpeg,image/png,image/webp" /></label>

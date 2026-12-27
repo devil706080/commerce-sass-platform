@@ -6,6 +6,7 @@ import { ProductImage } from "./ProductImage";
 import { AddToCart } from "./CartActions";
 
 export function ProductCard({ product, price }: { product: CatalogueProduct; price: ProductPrice | null }) {
+  const pack = [product.strength, product.dosage_form, product.pack_size].filter(Boolean).join(" \u00b7 ");
   return (
     <article className="product-card">
       <Link href={`/products/${product.id}`} className="product-art" aria-label={`View ${product.name}`}>
@@ -15,7 +16,9 @@ export function ProductCard({ product, price }: { product: CatalogueProduct; pri
       <div className="product-content">
         {price?.offer_label && <p className="offer-label">{price.offer_label}</p>}
         <h3><Link href={`/products/${product.id}`}>{product.name}</Link></h3>
-        {product.description && <p className="product-description">{product.description}</p>}
+        {product.manufacturer && <p className="product-maker">{product.manufacturer}</p>}
+        {pack && <p className="product-pack">{pack}</p>}
+        {!pack && product.description && <p className="product-description">{product.description}</p>}
         <div className="product-pricing">
           {price ? (
             <>

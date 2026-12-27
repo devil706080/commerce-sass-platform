@@ -27,6 +27,13 @@ export default async function ProductDetailPage({ params, searchParams }: { para
   let product;
   try { product = await getProduct((await params).id); }
   catch (error) { if (error instanceof Error && error.message === "Product not found") notFound(); throw error; }
+  const details = [
+    ["Manufacturer", product.manufacturer],
+    ["Composition", product.composition],
+    ["Strength", product.strength],
+    ["Dosage form", product.dosage_form],
+    ["Pack size", product.pack_size],
+  ].filter(([, value]) => value);
   let price = null;
   try { price = await priceForProduct(product); }
   catch (error) { if (!(error instanceof PricingUnavailableError)) throw error; }
@@ -40,6 +47,9 @@ export default async function ProductDetailPage({ params, searchParams }: { para
           <p className="eyebrow">PUBLISHED PRODUCT · {product.sku}</p>
           <h1>{product.name}</h1>
           {price?.offer_label && <p className="offer-label">{price.offer_label}</p>}
+          {details.length > 0 && <dl className="medicine-details">
+            {details.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+          </dl>}
           <p className="detail-description">{product.description || "Additional product information has not been published yet."}</p>
           <div className="detail-price">{price ? <><div className="price-line"><strong>{formatMoney(price.selling_price_minor, price.currency)}</strong>{price.savings_minor > 0 && <del>{formatMoney(price.mrp_minor, price.currency)}</del>}{price.discount_percent > 0 && <span className="discount-inline">{price.discount_percent}% off</span>}</div>{price.savings_minor > 0 && <span>You save {formatMoney(price.savings_minor, price.currency)}</span>}<span>Inclusive of applicable taxes</span></> : <><strong>Price unavailable</strong><span>Pricing is being prepared by this store.</span></>}</div>
           {price && process.env.STOREFRONT_CART_ENABLED === "true" && <AddToCart productId={product.id} />}
