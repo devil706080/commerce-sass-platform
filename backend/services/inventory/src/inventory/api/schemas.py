@@ -5,6 +5,10 @@ from uuid import UUID
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 
+class InventoryPreferences(BaseModel):
+    batch_tracking_enabled: bool = Field(strict=True)
+
+
 class WarehouseCreate(BaseModel):
     code: str = Field(min_length=1, max_length=40, pattern=r"^[A-Z0-9][A-Z0-9_-]*$")
     name: str = Field(min_length=1, max_length=160)

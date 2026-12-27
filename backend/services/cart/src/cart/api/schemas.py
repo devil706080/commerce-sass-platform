@@ -6,6 +6,8 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 
 class CartLineCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    saved_for_later: StrictBool = False
     product_id: UUID
     variant_id: UUID | None = None
     quantity: int = Field(ge=1, le=1000)

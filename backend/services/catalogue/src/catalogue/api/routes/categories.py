@@ -27,3 +27,4 @@ def update_category(category_id: UUID, payload: CategoryUpdate, _context=Depends
 def delete_category(category_id: UUID, _context=Depends(admin_context), categories: CategoryService = Depends(service)):
     try: categories.delete_category(category_id)
     except LookupError as exc: raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc: raise HTTPException(status_code=409, detail=str(exc)) from exc

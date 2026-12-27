@@ -1,3 +1,4 @@
+import { ProductBadges } from "@/components/ProductCard";
 import { ProductReviews } from "@/components/ProductReviews";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -29,9 +30,10 @@ export default async function ProductDetailPage({ params, searchParams }: { para
   catch (error) { if (error instanceof Error && error.message === "Product not found") notFound(); throw error; }
   const details = [
     ["Manufacturer", product.manufacturer],
-    ["Composition", product.composition],
-    ["Strength", product.strength],
-    ["Dosage form", product.dosage_form],
+    ["Active ingredients", product.ingredients?.map(item => item.name + " " + item.strength).join(" / ") || product.composition],
+    ["Strength", product.ingredients?.length ? null : product.strength],
+    ["Estimated delivery", product.delivery_days ? product.delivery_days + (product.delivery_days === 1 ? " day" : " days") : null],
+    ["Medicine form", product.dosage_form],
     ["Pack size", product.pack_size],
   ].filter(([, value]) => value);
   let price = null;
@@ -42,17 +44,16 @@ export default async function ProductDetailPage({ params, searchParams }: { para
       {fromOrders !== undefined && <Link className="checkout-edit" href={`/orders?${orderQuery}`}>Back to my orders</Link>}
       <nav className="breadcrumbs" aria-label="Breadcrumb"><Link href="/">Home</Link><span>/</span><Link href="/products">Catalogue</Link><span>/</span><span>{product.name}</span></nav>
       <div className="product-detail">
-        <div className="product-detail-art"><ProductImage id={product.id} name={product.name} eager /></div>
+        <div className="product-detail-art"><ProductImage id={product.id} name={product.name} medicine={product.product_type === "medicine"} eager /></div>
         <div className="product-detail-copy">
-          <p className="eyebrow">PUBLISHED PRODUCT · {product.sku}</p>
           <h1>{product.name}</h1>
-          {price?.offer_label && <p className="offer-label">{price.offer_label}</p>}
+          <ProductBadges product={product} offer={price?.offer_label} />
           {details.length > 0 && <dl className="medicine-details">
             {details.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
           </dl>}
           <p className="detail-description">{product.description || "Additional product information has not been published yet."}</p>
           <div className="detail-price">{price ? <><div className="price-line"><strong>{formatMoney(price.selling_price_minor, price.currency)}</strong>{price.savings_minor > 0 && <del>{formatMoney(price.mrp_minor, price.currency)}</del>}{price.discount_percent > 0 && <span className="discount-inline">{price.discount_percent}% off</span>}</div>{price.savings_minor > 0 && <span>You save {formatMoney(price.savings_minor, price.currency)}</span>}<span>Inclusive of applicable taxes</span></> : <><strong>Price unavailable</strong><span>Pricing is being prepared by this store.</span></>}</div>
-          {price && process.env.STOREFRONT_CART_ENABLED === "true" && <AddToCart productId={product.id} />}
+          {!product.prescription_required && price && process.env.STOREFRONT_CART_ENABLED === "true" && <AddToCart productId={product.id} />}
           <div className="detail-actions"><Link href="/products" className="button button-primary">Continue shopping</Link><Link href="/login" className="button button-secondary"><Icon name="user" /> Sign in</Link></div>
         </div>
       </div>

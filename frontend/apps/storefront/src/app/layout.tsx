@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+import { ProductCartProvider } from "@/components/CartActions";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { CatalogueUnavailableError, listCategories } from "@/lib/catalogue";
 import { brandStyle, resolveTenantBrand } from "@/lib/tenant";
 import type { CatalogueCategory } from "@/lib/types";
 import "./globals.css";
+import "../../../../packages/ui/pagination.css";
 
 export const metadata: Metadata = {
   title: { default: "Your health, delivered", template: "%s | Store" },
@@ -22,8 +24,10 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     <html lang="en" style={brandStyle(brand)}>
       <body>
         <a className="skip-link" href="#main-content">Skip to content</a>
+        <ProductCartProvider enabled={process.env.STOREFRONT_CART_ENABLED === "true"}>
         <Header brand={brand} categories={categories} />
         <main id="main-content">{children}</main>
+        </ProductCartProvider>
         <Footer brand={brand} />
       </body>
     </html>

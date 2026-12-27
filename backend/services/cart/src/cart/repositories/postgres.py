@@ -79,7 +79,7 @@ class CartRepository:
             if current:
                 connection.execute(f"UPDATE {self.schema}.cart_lines SET saved_for_later=false,quantity=%s,sku=%s,product_name=%s,estimated_unit_price_cents=%s,available_quantity=%s,updated_at=now() WHERE id=%s", (quantity, product["sku"], product["name"], product["estimated_unit_price_cents"], product["available_quantity"], current["id"]))
             else:
-                connection.execute(f"INSERT INTO {self.schema}.cart_lines(cart_id,product_id,variant_id,sku,product_name,quantity,estimated_unit_price_cents,available_quantity) VALUES(%s,%s,%s,%s,%s,%s,%s,%s)", (cart_id, product["product_id"], product.get("variant_id"), product["sku"], product["name"], quantity, product["estimated_unit_price_cents"], product["available_quantity"]))
+                connection.execute(f"INSERT INTO {self.schema}.cart_lines(cart_id,product_id,variant_id,sku,product_name,quantity,estimated_unit_price_cents,available_quantity,saved_for_later) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s)", (cart_id, product["product_id"], product.get("variant_id"), product["sku"], product["name"], quantity, product["estimated_unit_price_cents"], product["available_quantity"], product.get("saved_for_later", False)))
             connection.execute(f"UPDATE {self.schema}.carts SET version=version+1,updated_at=now() WHERE id=%s", (cart_id,))
 
     def update_quantity(self, cart_id: UUID, line_id: UUID, quantity: int, available: int, price: int) -> None:
@@ -109,8 +109,5 @@ class CartRepository:
             connection.execute(f"SELECT id FROM {self.schema}.carts WHERE id IN (%s,%s) FOR UPDATE", (guest_cart_id, customer_cart_id)).fetchall()
             for product in products:
                 self.upsert_line(customer_cart_id, product, product["quantity"])
-                if product.get("saved_for_later"):
-                    line = self.line_for_product(customer_cart_id, product["product_id"], product["variant_id"])
-                    self.set_saved(customer_cart_id, line["id"], True)
             connection.execute(f"UPDATE {self.schema}.carts SET version=version+1,updated_at=now() WHERE id=%s", (customer_cart_id,))
             connection.execute(f"UPDATE {self.schema}.carts SET status='MERGED',merged_into_cart_id=%s,updated_at=now() WHERE id=%s", (customer_cart_id, guest_cart_id))

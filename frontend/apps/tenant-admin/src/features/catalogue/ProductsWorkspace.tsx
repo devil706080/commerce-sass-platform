@@ -1,10 +1,11 @@
 "use client";
 
+import { usePagination } from "./Pagination";
 import { FormEvent, useEffect, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { Modal } from "@/features/operations/Modal";
 import { PharmacyFields, pharmacyValues } from "./PharmacyFields";
-import { ProductReturnPolicy } from "./ProductReturnPolicy";
+import { ProductReturnPolicy, saveReturnPolicy } from "./ProductReturnPolicy";
 import { ProductPricingEditor } from "@/features/pricing/ProductPricingEditor";
 import {
   catalogueApi, Category, deleteUploadedImage, mediaAssetId,
@@ -13,17 +14,7 @@ import {
 import { idempotencyKey, inventoryApi, StockItem } from "@/lib/inventory";
 import { formatPrice, hasActivePrice, minorUnits, PriceSchedule, pricingApi, regularPrice, validCurrency } from "@/lib/pricing";
 
-type ProductForm = {
-  name: string; sku: string; description: string; currency: string; mrp: string; sellingPrice: string; published: boolean;
-  categoryIds: string[]; image: File | null; openingStock: string;
-  trackingMode: "SIMPLE" | "BATCH_EXPIRY"; lotNumber: string; manufacturedOn: string;
-  expiresOn: string; reference: string; lowStockThreshold: string;
-};
-const blankForm: ProductForm = {
-  name: "", sku: "", description: "", currency: "", mrp: "", sellingPrice: "", published: false, categoryIds: [],
-  image: null, openingStock: "0", trackingMode: "SIMPLE", lotNumber: "",
-  manufacturedOn: "", expiresOn: "", reference: "", lowStockThreshold: "5",
-};
+import { NewProduct, blankForm, type ProductForm } from "./NewProduct";
 
 export function ProductsWorkspace({ onOpenInventory }: { onOpenInventory: () => void }) {
   const [products, setProducts] = useState<Product[]>([]);
@@ -33,27 +24,28 @@ export function ProductsWorkspace({ onOpenInventory }: { onOpenInventory: () => 
   const [stock, setStock] = useState<StockItem[]>([]);
   const [prices, setPrices] = useState<PriceSchedule[]>([]);
   const [form, setForm] = useState<ProductForm>(blankForm);
+  const [creating, setCreating] = useState(false);
+  const [batchEnabled, setBatchEnabled] = useState(false);
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("All");
+  const [category, setCategory] = useState("");
   const [editing, setEditing] = useState<Product | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  useEffect(() => { if (error) document.querySelector(".error-banner")?.scrollIntoView({ block: "center" }); }, [error]);
   const [notice, setNotice] = useState("");
 
   async function load() {
     setLoading(true);
     try {
-      const [nextProducts, nextCategories, nextStock, nextPrices] = await Promise.all([
-        catalogueApi.products(), catalogueApi.categories(), inventoryApi.stockItems(), pricingApi.schedules(),
+      const [detail, nextCategories, nextStock, nextPrices, preferences] = await Promise.all([
+        catalogueApi.catalogueEntries(true), catalogueApi.categories(), inventoryApi.stockItems(), pricingApi.schedules(), inventoryApi.preferences(),
       ]);
-      const detail = await Promise.all(nextProducts.map(async (product) => ({
-        id: product.id,
-        categories: await catalogueApi.productCategories(product.id),
-        images: await catalogueApi.productImages(product.id),
-      })));
-      setProducts(nextProducts); setCategories(nextCategories); setStock(nextStock);
-      setPrices(nextPrices);
-      setAssignments(Object.fromEntries(detail.map((item) => [item.id, item.categories])));
-      setImages(Object.fromEntries(detail.map((item) => [item.id, item.images])));
+      setProducts(detail.map(item => item.product)); setCategories(nextCategories); setStock(nextStock);
+      setPrices(nextPrices); setBatchEnabled(preferences.batch_tracking_enabled);
+      setAssignments(Object.fromEntries(detail.map((item) => [item.product.id, item.categories])));
+      setImages(Object.fromEntries(detail.map((item) => [item.product.id, item.images])));
     } catch (cause) { setError(message(cause)); }
     finally { setLoading(false); }
   }
@@ -68,10 +60,15 @@ export function ProductsWorkspace({ onOpenInventory }: { onOpenInventory: () => 
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     const mrp = minorUnits(form.mrp); const sellingPrice = minorUnits(form.sellingPrice); const opening = Number(form.openingStock || 0);
     if (!validCurrency(form.currency)) { setError("Enter the supported two-decimal currency code used by your store."); return; }
     if (mrp === null || sellingPrice === null || sellingPrice > mrp || !Number.isInteger(opening) || opening < 0) { setError("Enter valid prices, ensure selling price does not exceed MRP, and use a non-negative opening stock."); return; }
     if (form.trackingMode === "BATCH_EXPIRY" && opening > 0 && !form.lotNumber.trim()) { setError("A lot number is required for batch-tracked opening stock."); return; }
+    if (form.trackingMode === "BATCH_EXPIRY" && opening > 0 && form.manufacturedOn && form.expiresOn <= form.manufacturedOn) {
+      setError("Expiry must be after the manufacturing date."); return;
+    }
+    if (!form.name.trim()) { setError("Enter a product name."); return; }
     const createForm = event.currentTarget;
     const details = pharmacyValues(new FormData(createForm));
     if (details.prescription_required && form.published) {
@@ -79,14 +76,18 @@ export function ProductsWorkspace({ onOpenInventory }: { onOpenInventory: () => 
       return;
     }
     await execute("create-product", async () => {
-      const product = await catalogueApi.createProduct({ ...details, sku: form.sku.trim().toUpperCase(), name: form.name.trim(), description: form.description.trim() || undefined, price_cents: sellingPrice, published: false });
-      await Promise.all(form.categoryIds.map((id) => catalogueApi.attachCategory(product.id, id)));
-      if (form.image) await addImage(product, form.image, 0);
+      const product = await catalogueApi.createProduct({ ...details, sku: crypto.randomUUID().replaceAll("-", "").slice(0, 16).toUpperCase(), name: form.name.trim(), description: form.description.trim() || undefined, price_cents: sellingPrice, published: false });
+      setCreating(false);
+      setSearch(""); setStatus("All"); setCategory("");
+      setForm(blankForm);
+      try {
+        if (form.image) await addImage(product, form.image, 0);
+      } catch (cause) {
+        throw new Error(`${product.name} was saved as a draft. Check the image in Manage, then set up pricing and stock. ${message(cause)}`);
+      }
       try {
         await pricingApi.setBasePrice({ product_id: product.id, variant_id: null, currency: form.currency, mrp_minor: mrp, selling_price_minor: sellingPrice });
       } catch (cause) {
-        createForm.reset();
-        setForm(blankForm);
         throw new Error(`${product.name} was saved as a draft, but pricing setup needs attention. Open the product's Manage editor to retry. ${message(cause)}`);
       }
       try {
@@ -94,14 +95,13 @@ export function ProductsWorkspace({ onOpenInventory }: { onOpenInventory: () => 
         const main = warehouses.find((warehouse) => warehouse.code === "MAIN");
         if (!main) throw new Error("Main Location is unavailable");
         const item = await inventoryApi.createStockItem({ product_id: product.id, variant_id: null, sku: product.sku, warehouse_id: main.id, low_stock_threshold: Number(form.lowStockThreshold), tracking_mode: form.trackingMode });
-        if (opening > 0 && form.trackingMode === "SIMPLE") await inventoryApi.receiveSimpleStock(item.id, { quantity: opening, source_reference: form.reference.trim() || undefined, idempotency_key: idempotencyKey("opening-stock") });
-        if (opening > 0 && form.trackingMode === "BATCH_EXPIRY") await inventoryApi.createBatch(item.id, { lot_number: form.lotNumber.trim(), quantity: opening, manufactured_on: form.manufacturedOn || undefined, expires_on: form.expiresOn || undefined, source_reference: form.reference.trim() || undefined, idempotency_key: idempotencyKey("opening-batch") });
+        if (opening > 0 && form.trackingMode === "SIMPLE") await inventoryApi.receiveSimpleStock(item.id, { quantity: opening, idempotency_key: idempotencyKey("opening-stock") });
+        if (opening > 0 && form.trackingMode === "BATCH_EXPIRY") await inventoryApi.createBatch(item.id, { lot_number: form.lotNumber.trim(), quantity: opening, manufactured_on: form.manufacturedOn || undefined, expires_on: form.expiresOn || undefined, idempotency_key: idempotencyKey("opening-batch") });
       } catch (cause) {
         throw new Error(`${product.name} was saved as a draft, but inventory setup needs attention. Open Inventory to retry. ${message(cause)}`);
       }
       if (form.published) await catalogueApi.updateProduct(product.id, { published: true });
-      createForm.reset();
-      setForm(blankForm); return `${product.name} was created and inventory tracking is ready.`;
+      return `${product.name} was created and inventory tracking is ready.`;
     });
   }
 
@@ -113,9 +113,16 @@ export function ProductsWorkspace({ onOpenInventory }: { onOpenInventory: () => 
       if (published && data.has("prescription_required")) throw new Error("Clear Publish to save a prescription product as a draft.");
       if (published && !hasActivePrice(await pricingApi.schedules(editing.id))) throw new Error("Create an active price before publishing this product.");
       await catalogueApi.updateProduct(editing.id, { ...pharmacyValues(data), name, description: String(data.get("description")).trim(), published });
-      const selected = data.getAll("categories").map(String); const existing = new Set((assignments[editing.id] ?? []).map((item) => item.id));
-      await Promise.all([...selected.filter((id) => !existing.has(id)).map((id) => catalogueApi.attachCategory(editing.id, id)), ...[...existing].filter((id) => !selected.includes(id)).map((id) => catalogueApi.detachCategory(editing.id, id))]);
-      const file = data.get("image"); if (file instanceof File && file.size) await addImage(editing, file, (images[editing.id] ?? []).length);
+      try {
+        await saveReturnPolicy(editing.id, data);
+      } catch {
+        throw new Error("Product saved. Return period could not be saved. Retry Save to finish.");
+      }
+      const file = data.get("image");
+      if (file instanceof File && file.size) {
+        try { await addImage(editing, file, (images[editing.id] ?? []).length); }
+        catch (cause) { throw new Error("Details saved. Image upload failed. " + message(cause)); }
+      }
       setEditing(null); return "Product changes saved.";
     });
   }
@@ -134,61 +141,90 @@ export function ProductsWorkspace({ onOpenInventory }: { onOpenInventory: () => 
     catch (cause) { await deleteUploadedImage(asset.id).catch(() => undefined); throw cause; }
   }
 
-  if (loading) return <div className="loading-state">Loading products...</div>;
+  function openCreator() {
+    const currencies = new Set(prices.map((price) => price.currency));
+    setForm({ ...blankForm, currency: currencies.size === 1 ? prices[0].currency : "" });
+    setError(""); setNotice(""); setCreating(true);
+  }
+
+  const stockById = new Map(stock.map((item) => [item.product_id, item]));
+  const low = (product: Product) => {
+    const item = stockById.get(product.id);
+    return !!item && item.available <= item.low_stock_threshold;
+  };
+  const filters: Record<string, (product: Product) => boolean> = {
+    All: () => true, Published: (product) => product.published,
+    Drafts: (product) => !product.published, "Low stock": low,
+  };
+  const matches = products.filter((product) => filters[status](product)
+    && (!category || assignments[product.id]?.some((entry) => entry.id === category))
+    && (product.name + " " + product.sku).toLowerCase().includes(search.trim().toLowerCase()));
+
+  const { rows, navigation } = usePagination(matches, JSON.stringify([status, category, search]));
+  if (loading && !creating && !editing) return <div className="loading-state">Loading products...</div>;
   return <div className="content-stack">
-    {error && <div className="banner error-banner" role="alert">{error}<button onClick={() => setError("")} type="button">×</button></div>}{notice && <div className="banner success-banner" role="status">{notice}</div>}
-    <section className="admin-card product-create-card"><div className="card-heading"><div><p className="eyebrow">NEW PRODUCT</p><h2>Product and opening stock</h2><p className="card-supporting-copy">One form prepares the storefront product and its Main Location inventory.</p></div></div><form className="admin-form product-create-form" onSubmit={create}>
-      <label>Product name<input required maxLength={255} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
-      <label>SKU<input required maxLength={100} value={form.sku} placeholder="PARA-500-10" onChange={(event) => setForm({ ...form, sku: event.target.value.toUpperCase() })} /><small>Unique product code used for stock and orders.</small></label>
-      <label>Currency<input required maxLength={3} pattern="[A-Z]{3}" placeholder="Store currency code" value={form.currency} onChange={(event) => setForm({ ...form, currency: event.target.value.toUpperCase() })} /><small>Use the currency configured for your storefront.</small></label>
-      <label>MRP<input required inputMode="decimal" placeholder="0.00" value={form.mrp} onChange={(event) => setForm({ ...form, mrp: event.target.value })} /></label>
-      <label>Regular selling price<input required inputMode="decimal" placeholder="0.00" value={form.sellingPrice} onChange={(event) => setForm({ ...form, sellingPrice: event.target.value })} /><small>Schedule temporary offers from Manage after creation.</small></label>
-      <label>Opening stock<input required type="number" min="0" step="1" value={form.openingStock} onChange={(event) => setForm({ ...form, openingStock: event.target.value })} /></label>
-      <label>Stock tracking<select value={form.trackingMode} onChange={(event) => setForm({ ...form, trackingMode: event.target.value as ProductForm["trackingMode"] })}><option value="SIMPLE">Simple quantity</option><option value="BATCH_EXPIRY">Batch and expiry</option></select></label>
-      <label>Low-stock alert<input required type="number" min="0" step="1" value={form.lowStockThreshold} onChange={(event) => setForm({ ...form, lowStockThreshold: event.target.value })} /></label>
-      {form.trackingMode === "BATCH_EXPIRY" && <><label>Opening lot number<input required={Number(form.openingStock) > 0} maxLength={120} value={form.lotNumber} onChange={(event) => setForm({ ...form, lotNumber: event.target.value })} /></label><label>Manufactured <em>Optional</em><input type="date" value={form.manufacturedOn} onChange={(event) => setForm({ ...form, manufacturedOn: event.target.value })} /></label><label>Expiry date <em>Recommended</em><input type="date" value={form.expiresOn} onChange={(event) => setForm({ ...form, expiresOn: event.target.value })} /></label></>}
-      <label>Supplier reference <em>Optional</em><input maxLength={160} value={form.reference} onChange={(event) => setForm({ ...form, reference: event.target.value })} /></label>
-      <PharmacyFields />
-      <label className="full-width">Description <em>Optional</em><textarea maxLength={2000} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
-      <fieldset className="full-width"><legend>Categories</legend><div className="checkbox-grid">{categories.map((category) => <label className="checkbox-label" key={category.id}><input type="checkbox" checked={form.categoryIds.includes(category.id)} onChange={() => setForm({ ...form, categoryIds: form.categoryIds.includes(category.id) ? form.categoryIds.filter((id) => id !== category.id) : [...form.categoryIds, category.id] })} />{category.name}</label>)}</div></fieldset>
-      <label className="full-width image-picker"><span>Primary image <em>Optional · JPEG, PNG or WebP · max 5 MB</em></span><input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setForm({ ...form, image: event.target.files?.[0] ?? null })} /></label>
-      <label className="publish-toggle"><input type="checkbox" checked={form.published} onChange={(event) => setForm({ ...form, published: event.target.checked })} /> Publish to storefront</label>
-      <button className="primary-button" disabled={busy === "create-product"} type="submit"><Icon name="plus" /> {busy === "create-product" ? "Creating..." : "Create product"}</button>
-    </form></section>
-    <section className="admin-card">
-      <div className="card-heading"><div><p className="eyebrow">CATALOGUE</p><h2>Products</h2></div><span className="count-pill">{products.length}</span></div>
-      {!products.length ? <p className="empty-copy">No products yet.</p> : <div className="product-admin-grid">{products.map((product) => {
-        const item = stock.find((entry) => entry.product_id === product.id);
+    {error && !editing && <div className="banner error-banner" role="alert">{error}<button onClick={() => setError("")} type="button">×</button></div>}{notice && <div className="banner success-banner" role="status">{notice}</div>}
+    {creating ? <NewProduct form={form} setForm={setForm} categories={categories} batchEnabled={batchEnabled}
+      busy={!!busy} submit={create} cancel={() => { setCreating(false); setError(""); }} /> :
+    <section className="admin-card product-browser">
+      <div className="product-tools">
+        <input type="search" aria-label="Search products" placeholder="Search by product or code" value={search} onChange={e => setSearch(e.target.value)} />
+        <select value={category} aria-label="Filter by category" onChange={e => setCategory(e.target.value)}>
+          <option value="">All categories</option>
+          {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+        <button className="primary-button" type="button" onClick={openCreator}><Icon name="plus" />Add product</button>
+      </div>
+      <div className="product-tabs">{Object.entries(filters).map(([key, match]) =>
+        <button key={key} type="button" aria-pressed={status === key} onClick={() => setStatus(key)}>
+          {key} <b>{products.filter(match).length}</b>
+        </button>)}</div>
+      {!matches.length ? <p className="empty-copy">{products.length ? "No matching products. Try a different filter." : "Add your first product to get started."}</p> : <div className="product-admin-grid catalogue-list">{rows.map((product) => {
+        const item = stockById.get(product.id);
         const price = regularPrice(prices.filter((entry) => entry.product_id === product.id && !entry.variant_id));
         return <article className="product-admin-card" key={product.id}>
           {images[product.id]?.[0] ? <img src={mediaDisplayUrl(images[product.id][0].url)} alt={images[product.id][0].alt_text ?? product.name} /> : <div className="product-placeholder"><Icon name="box" /></div>}
           <div className="product-card-copy"><div className="product-status-row"><span className={product.published ? "status published" : "status draft"}>{product.published ? "Published" : "Draft"}</span><span className={`stock-chip${item && item.available <= item.low_stock_threshold ? " low" : ""}`}>{item ? `${item.available} available` : "Inventory setup needed"}</span></div>
-            <h3>{product.name}</h3><small>{product.sku}</small>
+            <h3>{product.name}</h3>
             {price ? <div className="product-regular-price"><small>Regular selling price</small><strong>{formatPrice(price.selling_price_minor, price.currency)}</strong>{price.mrp_minor > price.selling_price_minor && <s>{formatPrice(price.mrp_minor, price.currency)}</s>}</div> : <span className="pricing-managed">Set a regular price in Manage</span>}
             <div className="tags">{(assignments[product.id] ?? []).map((category) => <span key={category.id}>{category.name}</span>)}</div>
             <div className="card-actions"><button className="secondary-button" onClick={() => setEditing(product)} type="button">Manage product &amp; pricing</button><button className="table-action" onClick={onOpenInventory} type="button">Add stock</button></div>
           </div>
         </article>;
       })}</div>}
-    </section>
-    {editing && <ProductEditor product={editing} categories={categories} assigned={assignments[editing.id] ?? []} images={images[editing.id] ?? []} busy={busy} close={() => setEditing(null)} save={save} remove={() => void remove(editing)} removeImage={(image) => void removeImage(editing, image)} onPricingChanged={(next) => setPrices((current) => [...current.filter((item) => item.product_id !== editing.id), ...next])} />}
+      {navigation}
+    </section>}
+    {editing && <ProductEditor key={editing.id} error={error} product={editing} categories={categories} assigned={assignments[editing.id] ?? []} images={images[editing.id] ?? []} busy={busy} close={() => { if (!busy) { setError(""); setEditing(null); } }} save={save} remove={() => void remove(editing)} removeImage={(image) => void removeImage(editing, image)} onPricingChanged={(next) => setPrices((current) => [...current.filter((item) => item.product_id !== editing.id), ...next])} />}
   </div>;
 }
 
-function ProductEditor({ product, categories, assigned, images, busy, close, save, remove, removeImage, onPricingChanged }: { product: Product; categories: Category[]; assigned: Category[]; images: ProductImage[]; busy: string; close: () => void; save: (event: FormEvent<HTMLFormElement>) => void; remove: () => void; removeImage: (image: ProductImage) => void; onPricingChanged: (schedules: PriceSchedule[]) => void }) {
-  return <Modal title={`Manage ${product.name}`} eyebrow="PRODUCT DETAILS" close={close}>
-    <ProductReturnPolicy key={product.id} productId={product.id} />
-    <ProductPricingEditor productId={product.id} onChanged={onPricingChanged} />
-    <form className="admin-form editor-form" onSubmit={save}>
-      <label>Name<input name="name" required defaultValue={product.name} /></label><label>SKU<input value={product.sku} disabled /></label>
-      <PharmacyFields product={product} />
-      <label className="full-width">Description<textarea name="description" defaultValue={product.description ?? ""} /></label>
-      <fieldset className="full-width"><legend>Categories</legend><div className="checkbox-grid">{categories.map((category) => <label className="checkbox-label" key={category.id}><input name="categories" type="checkbox" value={category.id} defaultChecked={assigned.some((item) => item.id === category.id)} />{category.name}</label>)}</div></fieldset>
-      <label className="full-width image-picker"><span>Add another image</span><input name="image" type="file" accept="image/jpeg,image/png,image/webp" /></label>
-      {images.length > 0 && <div className="full-width image-manager">{images.map((image) => <figure key={image.id}><img src={mediaDisplayUrl(image.url)} alt={image.alt_text ?? product.name} /><figcaption>{image.alt_text || "Product image"}</figcaption><button className="danger-button" type="button" onClick={() => removeImage(image)}>Remove</button></figure>)}</div>}
-      <label className="publish-toggle"><input name="published" type="checkbox" defaultChecked={product.published} /> Published</label>
-      <div className="editor-actions"><button className="danger-button" onClick={remove} type="button">Delete product</button><span /><button className="secondary-button" onClick={close} type="button">Close</button><button className="primary-button" disabled={busy === `edit-${product.id}`} type="submit">Save product details</button></div>
-    </form>
+function ProductEditor({ error, product, categories, assigned, images, busy, close, save, remove, removeImage, onPricingChanged }: { error: string; product: Product; categories: Category[]; assigned: Category[]; images: ProductImage[]; busy: string; close: () => void; save: (event: FormEvent<HTMLFormElement>) => void; remove: () => void; removeImage: (image: ProductImage) => void; onPricingChanged: (schedules: PriceSchedule[]) => void }) {
+  const [pricing, setPricing] = useState(false);
+  return <Modal title={product.name} eyebrow="PRODUCT DETAILS" close={close}>
+    <div className="product-editor">
+      <div className="product-tabs">
+        <button type="button" aria-pressed={!pricing} onClick={() => setPricing(false)}>Details &amp; returns</button>
+        <button type="button" aria-pressed={pricing} onClick={() => setPricing(true)}>Pricing &amp; offers</button>
+      </div>
+      {error && <div role="alert" className="banner error-banner">{error}</div>}
+      <div hidden={!pricing}><ProductPricingEditor productId={product.id} onChanged={onPricingChanged} /></div>
+      <div className="product-details-form" hidden={pricing}>
+      <form id="edit-product" className="entry-grid" onSubmit={save}>
+      <label className="wide">Product name<input name="name" required maxLength={255} pattern=".*\S.*" defaultValue={product.name} /></label>
+      <PharmacyFields product={product} categories={categories} categoryId={assigned[0]?.id} />
+      <label className="wide">Description<textarea name="description" defaultValue={product.description ?? ""} /></label>
+      <label className="wide image-picker"><span>Add another image</span><input name="image" type="file" accept="image/jpeg,image/png,image/webp" /></label>
+      {images.length > 0 && <div className="wide image-manager">{images.map((image) => <figure key={image.id}><img src={mediaDisplayUrl(image.url)} alt={image.alt_text ?? product.name} /><figcaption>{image.alt_text || "Product image"}</figcaption><button className="danger-button" type="button" onClick={() => removeImage(image)}>Remove</button></figure>)}</div>}
+      <ProductReturnPolicy productId={product.id} />
+      <label className="batch-check"><input name="published" type="checkbox" defaultChecked={product.published} /> Published</label>
+      </form>
+      <div className="product-footer">
+        <button className="danger-button" disabled={!!busy} onClick={remove} type="button">Delete</button>
+        <button className="secondary-button" disabled={!!busy} onClick={close} type="button">Cancel</button>
+        <button className="primary-button" disabled={!!busy} form="edit-product" type="submit">{busy ? "Saving..." : "Save"}</button>
+      </div>
+      </div>
+    </div>
   </Modal>;
 }
 

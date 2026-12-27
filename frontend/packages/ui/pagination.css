@@ -1,0 +1,9 @@
+.list-pages, .list-pages div { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; }
+.list-pages { justify-content: space-between; gap: .8rem; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .85rem; }
+.list-pages button { background: white; color: var(--brand); font: inherit; min-width: 40px; min-height: 44px; padding: 0 .55rem; border: 1px solid var(--line); border-radius: .6rem; cursor: pointer; }
+.list-pages button[aria-current], .list-pages button:hover:enabled { background: var(--brand); color: white; }
+.list-pages button:disabled { opacity: .5; cursor: default; }
+@media(max-width: 550px) {
+  .list-pages, .list-pages div { justify-content: center; width: 100%; }
+  .list-pages button:first-child, .list-pages button:last-child { order: 1; flex: 1 0 45%; }
+}

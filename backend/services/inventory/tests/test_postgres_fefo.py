@@ -44,9 +44,11 @@ def repository():
     context = InventoryTestContext(
         InventoryRepository(Settings(database_url=runtime_url, schema_name=schema_name))
     )
+    original = context.repository.preferences()["batch_tracking_enabled"]
     try:
         yield context
     finally:
+        context.repository.set_batch_tracking(original)
         with psycopg.connect(migrator_url, autocommit=True) as connection:
             if context.reservation_ids:
                 connection.execute(
@@ -91,6 +93,8 @@ def repository():
 def _stock(
     context: InventoryTestContext, sku: str, tracking_mode: str = "BATCH_EXPIRY"
 ):
+    if tracking_mode == "BATCH_EXPIRY":
+        context.repository.set_batch_tracking(True)
     warehouse = context.repository.create_warehouse(
         WarehouseCreate(code=f"W-{uuid4().hex[:8].upper()}", name="Integration warehouse")
     )
@@ -212,3 +216,20 @@ def test_default_location_and_simple_receipt_are_idempotent(
     summary = repository.repository.dashboard_summary()
     assert summary["tracked_products"] >= 1
     assert summary["available_units"] >= 4
+
+
+def test_batch_preference_keeps_existing_stock(repository):
+    repo = repository.repository
+    existing = _stock(repository, f"TRACK-{uuid4().hex[:8]}")
+    repo.set_batch_tracking(False)
+    assert not repo.preferences()["batch_tracking_enabled"]
+    assert repo.list_stock(existing["sku"])[0]["tracking_mode"] == "BATCH_EXPIRY"
+    with pytest.raises(InventoryConflict, match="Enable batch tracking"):
+        repo.create_stock_item(StockItemCreate(
+            product_id=uuid4(), warehouse_id=existing["warehouse_id"],
+            sku=f"BLOCK-{uuid4().hex[:8]}", tracking_mode="BATCH_EXPIRY",
+        ))
+    simple = _stock(repository, f"PLAIN-{uuid4().hex[:8]}", tracking_mode="SIMPLE")
+    assert repo.available_quantities([simple["product_id"], existing["product_id"]]) == {
+        simple["product_id"]: 0, existing["product_id"]: 0,
+    }

@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { paginate, pageSize } from "../../../../packages/ui/pagination";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { ProductImage } from "./ProductImage";
 import { Icon } from "./Icon";
@@ -37,13 +39,99 @@ function cartRequest(path = "", method = "GET", payload?: object): Promise<Cart>
   return result;
 }
 
+type CartState = {
+  cart: Cart | null;
+  failed: boolean;
+  busy: boolean;
+  refresh: () => void;
+  mutate: (path: string, method: string, payload?: object) => Promise<Cart>;
+};
+const CartContext = createContext<CartState | null>(null);
+
+export function useStoreCart() {
+  const state = useContext(CartContext);
+  if (!state) throw new Error("Cart provider is missing");
+  return state;
+}
+
+export function ProductCartProvider({ children, enabled }: { children: ReactNode; enabled: boolean }) {
+  const [cart, setCart] = useState<Cart | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  function accept(result: Cart) {
+    setCart(result);
+    setFailed(false);
+  }
+  function refresh() {
+    if (enabled) void cartRequest().then(accept, () => setFailed(true));
+  }
+  useEffect(() => {
+    refresh();
+    function visible() {
+      if (document.visibilityState === "visible") refresh();
+    }
+    document.addEventListener("visibilitychange", visible);
+    return () => document.removeEventListener("visibilitychange", visible);
+  }, [enabled]);
+  async function mutate(path: string, method: string, payload?: object) {
+    setBusy(true);
+    try {
+      const updated = await cartRequest(path, method, payload);
+      accept(updated);
+      return updated;
+    }
+    finally { setBusy(false); }
+  }
+  return <CartContext.Provider value={{ cart, failed, busy, refresh, mutate }}>{children}</CartContext.Provider>;
+}
+
+export function CartLinks() {
+  const { cart } = useStoreCart();
+  const units = cart?.lines.reduce((total, line) => total + line.quantity, 0) ?? 0;
+  const saved = cart?.saved_lines?.length ?? 0;
+  return <>
+    <Link className="icon-button cart-link" href="/wishlist" aria-label={`Wishlist, ${saved} products`}>
+      <Icon name="heart" />{saved > 0 && <span aria-live="polite">{saved}</span>}
+    </Link>
+    <Link className="icon-button cart-link" href="/cart" aria-label={`Shopping cart, ${units} items`}>
+      <Icon name="cart" />{units > 0 && <span aria-live="polite">{units}</span>}
+    </Link>
+  </>;
+}
+
+export function SaveProduct({ productId, name }: { productId: string; name: string }) {
+  const { cart, mutate, busy, refresh, failed } = useStoreCart();
+  const [error, setError] = useState("");
+  const saved = cart?.saved_lines?.find(line => line.product_id === productId);
+  const active = cart?.lines.find(line => line.product_id === productId);
+  const label = saved ? "Remove from wishlist" : active ? "Move to wishlist" : "Add to wishlist";
+  async function toggle() {
+    setError("");
+    if (!cart) { refresh(); return; }
+    try {
+      if (saved) await mutate(`/lines/${saved.id}`, "DELETE");
+      else if (active) await mutate(`/lines/${active.id}`, "PATCH", { saved_for_later: true });
+      else await mutate("/lines", "POST", { product_id: productId, quantity: 1, saved_for_later: true });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not update wishlist");
+    }
+  }
+  return <>
+    <button type="button" className={saved ? "save-product saved" : "save-product"} title={label}
+      aria-label={label + ": " + name} aria-pressed={!!saved} disabled={busy || (!cart && !failed)}
+      onClick={toggle}><Icon name="heart" /></button>
+    {(error || (!cart && failed)) && <small className="save-message" role="alert">{error || "Wishlist unavailable. Tap heart to retry."}</small>}
+  </>;
+}
+
 export function AddToCart({ productId }: { productId: string }) {
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState("");
+  const { mutate, busy } = useStoreCart();
   async function add() {
     setSaving(true); setStatus("");
     try {
-      await cartRequest("/lines", "POST", { product_id: productId, quantity: 1 });
+      await mutate("/lines", "POST", { product_id: productId, quantity: 1 });
       setStatus("Added to cart");
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "Could not add product");
@@ -52,32 +140,53 @@ export function AddToCart({ productId }: { productId: string }) {
     }
   }
   return <div className="cart-action">
-    <button type="button" className="product-action" disabled={saving} onClick={add}>
+    <button type="button" className="product-action" disabled={busy || saving} onClick={add}>
       <Icon name="cart" />{saving ? "Adding…" : "Add to cart"}
     </button>
-    <span role="status">{status}{status === "Added to cart" && <> &middot; <Link href="/cart">View cart</Link></>}</span>
+    <span role="status" className={status === "Added to cart" ? "sr-only" : undefined}>{status}</span>
   </div>;
 }
 
-export function CartContents({ checkoutEnabled }: { checkoutEnabled: boolean }) {
-  const [cart, setCart] = useState<Cart>();
+function listHref(saved: boolean, page: number) {
+  const path = saved ? "/wishlist" : "/cart";
+  return page > 1 ? path + "?page=" + page : path;
+}
+
+export function CartContents({ checkoutEnabled = false, saved = false }: { checkoutEnabled?: boolean; saved?: boolean }) {
+  const { cart, mutate, failed, refresh, busy: saving } = useStoreCart();
+  const router = useRouter();
+  const lines = saved ? cart?.saved_lines ?? [] : cart?.lines ?? [];
   const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
-  useEffect(() => {
-    void cartRequest().then(setCart, () => setError("Could not load your cart. Refresh to try again."));
-  }, []);
+  const requested = Number(useSearchParams().get("page") ?? 1);
+  const { page, pages, start, end, numbers, rows } = paginate(lines, requested);
+
+  function go(next: number) {
+    window.history.pushState(null, "", listHref(saved, next));
+    window.scrollTo({ top: 0 });
+  }
 
   async function change(id: string, update?: { quantity: number } | { saved_for_later: boolean }) {
-    setSaving(true); setError(""); setNotice("");
+    setError(""); setNotice("");
     try {
-      setCart(await cartRequest(`/lines/${id}`, update ? "PATCH" : "DELETE", update));
+      const result = await mutate(`/lines/${id}`, update ? "PATCH" : "DELETE", update);
+      if (update && "saved_for_later" in update) {
+        const destination = update.saved_for_later ? result.saved_lines ?? [] : result.lines;
+        const index = destination.findIndex(line => line.id === id);
+        const target = listHref(update.saved_for_later, Math.floor(Math.max(index, 0) / pageSize) + 1);
+        router.push(index > 0 ? target + "#line-" + id : target);
+      } else if (!update) {
+        const remaining = saved ? result.saved_lines ?? [] : result.lines;
+        const next = paginate(remaining, page).page;
+        if (next !== page) {
+          window.history.replaceState(null, "", listHref(saved, next));
+          window.scrollTo({ top: 0 });
+        }
+      }
       setNotice(!update ? "Item removed." : "quantity" in update ? "Quantity updated." :
         update.saved_for_later ? "Item saved for later." : "Item moved to cart.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not update the cart");
-    } finally {
-      setSaving(false);
     }
   }
   const money = (amount: number) => cart?.currency
@@ -86,29 +195,24 @@ export function CartContents({ checkoutEnabled }: { checkoutEnabled: boolean }) 
   const count = cart?.lines.reduce((total, line) => total + line.quantity, 0) ?? 0;
   return <>
     <p role="status" className="sr-only">{notice}</p>
-    {error && <div role="alert" className="cart-error">{error}
-      {!cart && <button type="button" onClick={() => window.location.reload()}>Try again</button>}
-    </div>}
-    {!cart && !error && <p role="status">Loading your cart&hellip;</p>}
-    {cart?.lines.length === 0 && !cart.saved_lines?.length && <div className="cart-empty">
-      <span className="cart-symbol"><Icon name="bag" /></span>
-      <h2>Your cart is empty</h2>
-      <p>Find a product you need and add it to your cart.</p>
+    {error && <div role="alert" className="cart-error">{error}</div>}
+    {failed && <div role="alert" className="cart-error">Could not refresh your items. <button onClick={refresh}>Try again</button></div>}
+    {!cart && !failed && <p role="status">Loading your items&hellip;</p>}
+    {cart && !lines.length && <div className="cart-empty">
+      <span className="cart-symbol"><Icon name={saved ? "heart" : "bag"} /></span>
+      <h2>{saved ? "Your wishlist is empty" : "Your cart is empty"}</h2>
+      <p>{saved ? "Tap the heart on a product to save it here." : "Find a product you need and add it to your cart."}</p>
       <Link className="button button-primary" href="/products">Browse products <Icon name="arrow" /></Link>
     </div>}
-    {cart && (cart.lines.length > 0 || !!cart.saved_lines?.length) && <div className="cart-layout">
+    {cart && lines.length > 0 && <div className={saved ? "wishlist-layout" : "cart-layout"}>
       <div className="cart-items">
-        {[{ title: "Your items", lines: cart.lines, saved: false },
-          { title: "Saved for later", lines: cart.saved_lines ?? [], saved: true }].map(({ title, lines, saved }) =>
-          lines.length > 0 && <section key={title} aria-label={title}>
-          <h2 className={saved ? "saved-title" : "sr-only"}>{title}</h2>
-          <ul className="cart-lines">{lines.map(line => <li key={line.id}>
+          <ul className="cart-lines">{rows.map(line => <li key={line.id} id={`line-${line.id}`}>
           <Link className="cart-photo" href={`/products/${line.product_id}`} aria-label={`View ${line.name}`}>
             <ProductImage id={line.product_id} name={line.name} />
           </Link>
           <div className="cart-description">
             <h3><Link href={`/products/${line.product_id}`}>{line.name}</Link></h3>
-            <small>SKU {line.sku} &middot; {money(line.estimated_unit_price_cents)} each</small>
+            <small>{money(line.estimated_unit_price_cents)} each</small>
           </div>
           <div className="cart-line-price"><strong>{money(line.estimated_line_total_cents)}</strong>
             {line.line_mrp_minor != null && line.line_mrp_minor > line.estimated_line_total_cents &&
@@ -130,9 +234,17 @@ export function CartContents({ checkoutEnabled }: { checkoutEnabled: boolean }) 
               onClick={() => void change(line.id)}>Remove</button>
           </div>
         </li>)}</ul>
-          </section>)}
+        {pages > 1 && <nav className="list-pages" aria-label={saved ? "Wishlist pages" : "Cart pages"}>
+          <span aria-live="polite">{start + 1}&ndash;{end} of {lines.length}</span>
+          <div>
+            <button type="button" disabled={page === 1} onClick={() => go(page - 1)}>Previous</button>
+            {numbers.map(number => <button type="button" key={number} aria-current={page === number ? "page" : undefined}
+              aria-label={`Page ${number}`} onClick={() => go(number)}>{number}</button>)}
+            <button type="button" disabled={page === pages} onClick={() => go(page + 1)}>Next</button>
+          </div>
+        </nav>}
       </div>
-      <aside className="cart-summary" aria-labelledby="cart-summary-title">
+      {!saved && <aside className="cart-summary" aria-labelledby="cart-summary-title">
         <h2 id="cart-summary-title">Order summary</h2>
         <dl>
           <div><dt>MRP total</dt><dd>{count === 0 ? money(0) : cart.mrp_total_minor == null ? "Unavailable" : money(cart.mrp_total_minor)}</dd></div>
@@ -143,7 +255,7 @@ export function CartContents({ checkoutEnabled }: { checkoutEnabled: boolean }) 
           <div className="summary-total"><dt>Total payable</dt><dd>Pending delivery quote</dd></div>
         </dl>
         <Link className="button button-primary" href={checkoutEnabled && count > 0 ? "/checkout" : "/products"}>{checkoutEnabled && count > 0 ? "Proceed to checkout" : "Continue shopping"} <Icon name="arrow" /></Link>
-      </aside>
+      </aside>}
     </div>}
   </>;
 }

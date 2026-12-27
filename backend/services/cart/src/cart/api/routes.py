@@ -42,8 +42,14 @@ def get_cart(cart_id: UUID, principal: Principal = Depends(request_context), gue
 
 @router.post("/{cart_id}/lines", response_model=Cart)
 def add_line(cart_id: UUID, payload: CartLineCreate, idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_length=160)], principal: Principal = Depends(request_context), guest: Annotated[str | None, Header(alias="X-Guest-Cart-Token")] = None, carts: CartService = Depends(service)):
-    digest = request_hash(payload.model_dump(mode="json"))
-    return translated(lambda: carts.add(cart_id, payload.product_id, payload.variant_id, payload.quantity, principal.subject, guest, idempotency_key, digest))
+    values = payload.model_dump(mode="json")
+    if not payload.saved_for_later:
+        values.pop("saved_for_later")  # Preserve hashes for retries from older clients.
+    digest = request_hash(values)
+    return translated(lambda: carts.add(
+        cart_id, payload.product_id, payload.variant_id, payload.quantity,
+        principal.subject, guest, idempotency_key, digest, saved=payload.saved_for_later,
+    ))
 
 
 @router.patch("/{cart_id}/lines/{line_id}", response_model=Cart)

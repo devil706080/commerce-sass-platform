@@ -1,11 +1,14 @@
 from uuid import uuid4
 import psycopg
+from psycopg.types.json import Jsonb
+from pydantic import ValidationError
 from catalogue.repositories.database import connect, quote_identifier
 from catalogue.api.schemas.product import Product, ProductCreate, ProductUpdate
 
 PRODUCT_FIELDS = (
     "id", "sku", "name", "description", "price_cents", "published",
     "manufacturer", "composition", "strength", "dosage_form", "pack_size", "prescription_required",
+    "product_type", "ingredients", "delivery_days", "recommendation_url",
 )
 PRODUCT_COLUMNS = ", ".join(PRODUCT_FIELDS)
 
@@ -45,41 +48,68 @@ class ProductRepository:
             raise LookupError("Product not found")
         return product_from_row(row)
 
+    def _assign(self, db, product_id, category_id):
+        db.execute(
+            f"INSERT INTO {self.schema}.product_categories(product_id,category_id) VALUES (%s,%s) "
+            "ON CONFLICT (product_id) DO UPDATE SET category_id=excluded.category_id",
+            (product_id, category_id),
+        )
+
+    @staticmethod
+    def _columns(payload: ProductCreate):
+        values = payload.model_dump(exclude={"category_id"})
+        values["ingredients"] = Jsonb(values["ingredients"]) if values["ingredients"] else None
+        return values
+
     def create(self, payload: ProductCreate) -> Product:
+        values = self._columns(payload)
+        product_id = uuid4()
         try:
             with connect(self.settings) as db:
-                if payload.prescription_required and payload.published:
-                    raise ValueError("Prescription products must remain drafts until review is available")
-                values = payload.model_dump()
                 placeholders = ", ".join(["%s"] * len(values))
                 row = db.execute(
                     f"INSERT INTO {self.table} (id, {', '.join(values)}) VALUES (%s, {placeholders}) "
-                    f"RETURNING {PRODUCT_COLUMNS}", [uuid4(), *values.values()],
+                    f"RETURNING {PRODUCT_COLUMNS}", [product_id, *values.values()],
                 ).fetchone()
-                db.commit()
+                self._assign(db, product_id, payload.category_id)
+                return product_from_row(row)
         except psycopg.errors.UniqueViolation as exc:
             raise ValueError("A product with this SKU already exists") from exc
-        return product_from_row(row)
+        except psycopg.errors.ForeignKeyViolation as exc:
+            raise LookupError("Category not found") from exc
 
     def update(self, product_id, payload: ProductUpdate) -> Product:
-        values = payload.model_dump(exclude_unset=True)
-        if not values:
+        changes = payload.model_dump(exclude_unset=True)
+        if not changes:
             raise ValueError("At least one product field is required")
-        if values.get("prescription_required") and not values.get("published"):
-            values["published"] = False
-        assignments = ", ".join(f"{key} = %s" for key in values)
-        with connect(self.settings) as db:
-            if values.get("published") and values.get("prescription_required", True):
+        try:
+            with connect(self.settings) as db:
                 current = db.execute(
-                    f"SELECT prescription_required FROM {self.table} WHERE id=%s FOR UPDATE", (product_id,),
+                    f"SELECT {PRODUCT_COLUMNS}, (SELECT category_id FROM {self.schema}.product_categories "
+                    f"WHERE product_id = products.id) FROM {self.table} WHERE id = %s FOR UPDATE",
+                    (product_id,),
                 ).fetchone()
-                if current and (values.get("prescription_required") or current[0]):
-                    raise ValueError("Prescription products must remain drafts until review is available")
-            row = db.execute(f"UPDATE {self.table} SET {assignments} WHERE id = %s RETURNING {PRODUCT_COLUMNS}", [*values.values(), product_id]).fetchone()
-            if row is None:
-                raise LookupError("Product not found")
-            db.commit()
-        return product_from_row(row)
+                if not current:
+                    raise LookupError("Product not found")
+                fields = product_from_row(current[:-1]).model_dump(exclude={"id", "composition", "strength"})
+                fields["category_id"] = current[-1]
+                fields.update(changes)
+                if changes.get("prescription_required") and "published" not in changes:
+                    fields["published"] = False
+                validated = ProductCreate.model_validate(fields)
+                values = self._columns(validated)
+                assignments = ", ".join(f"{key} = %s" for key in values)
+                row = db.execute(
+                    f"UPDATE {self.table} SET {assignments}, composition=NULL, strength=NULL "
+                    f"WHERE id = %s RETURNING {PRODUCT_COLUMNS}", [*values.values(), product_id],
+                ).fetchone()
+                if validated.category_id != current[-1]:
+                    self._assign(db, product_id, validated.category_id)
+                return product_from_row(row)
+        except ValidationError as exc:
+            raise ValueError("Check required product details. " + exc.errors()[0]["msg"]) from exc
+        except psycopg.errors.ForeignKeyViolation as exc:
+            raise LookupError("Category not found") from exc
 
     def delete(self, product_id) -> None:
         with connect(self.settings) as db:
@@ -104,13 +134,10 @@ class ProductRepository:
         return rows
 
     def attach_category(self, product_id, category_id):
-        with connect(self.settings) as db:
-            if db.execute(f"SELECT 1 FROM {self.table} WHERE id=%s", (product_id,)).fetchone() is None: raise LookupError("Product not found")
-            if db.execute(f"SELECT 1 FROM {self.schema}.categories WHERE id=%s", (category_id,)).fetchone() is None: raise LookupError("Category not found")
-            db.execute(f"INSERT INTO {self.schema}.product_categories(product_id,category_id) VALUES(%s,%s) ON CONFLICT DO NOTHING", (product_id, category_id)); db.commit()
-
-    def detach_category(self, product_id, category_id):
-        with connect(self.settings) as db:
-            result = db.execute(f"DELETE FROM {self.schema}.product_categories WHERE product_id=%s AND category_id=%s", (product_id, category_id))
-            if result.rowcount == 0: raise LookupError("Product category assignment not found")
-            db.commit()
+        try:
+            with connect(self.settings) as db:
+                if not db.execute(f"SELECT id FROM {self.table} WHERE id=%s FOR UPDATE", (product_id,)).fetchone():
+                    raise LookupError("Product not found")
+                self._assign(db, product_id, category_id)
+        except psycopg.errors.ForeignKeyViolation as exc:
+            raise LookupError("Category not found") from exc

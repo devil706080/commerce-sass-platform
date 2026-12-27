@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Icon } from "@/components/Icon";
-import { ProductCard } from "@/components/ProductCard";
+import { ProductGrid } from "@/components/ProductGrid";
 import { CatalogueUnavailableError, listCategories, listProducts } from "@/lib/catalogue";
 import { pricesForProducts, PricingUnavailableError } from "@/lib/pricing";
 import { resolveTenantBrand } from "@/lib/tenant";
@@ -52,7 +52,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       <nav className="breadcrumbs" aria-label="Breadcrumb"><Link href="/">Home</Link><span>/</span><span>Catalogue</span></nav>
       <div className="catalogue-header"><div><p className="eyebrow">{brand.name.toUpperCase()}</p><h1>{search ? `Results for “${search}”` : categorySlug ? "Category collection" : "Explore our catalogue"}</h1><p>{search || categorySlug ? `${products.length} published product${products.length === 1 ? "" : "s"} found.` : "Browse all products currently published by this store."}</p></div></div>
       <div className="catalogue-toolbar">
-        <form action="/products" role="search"><Icon name="search" /><label className="sr-only" htmlFor="catalogue-search">Search catalogue</label><input id="catalogue-search" name="q" defaultValue={search} maxLength={100} placeholder="Search by product name or description" /><button type="submit">Search</button></form>
+        <form action="/products" role="search"><Icon name="search" /><label className="sr-only" htmlFor="catalogue-search">Search catalogue</label><input id="catalogue-search" name="q" defaultValue={search} maxLength={100} placeholder="Search products" /><button type="submit">Search</button></form>
         {search && <Link className="clear-search" href="/products">Clear search</Link>}
       </div>
       {unavailable ? <EmptyState title="Catalogue temporarily unavailable" text="Please refresh in a moment." /> : (
@@ -67,7 +67,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
               <strong>{products.length} product{products.length === 1 ? "" : "s"} found</strong>
               <form action="/products"><input type="hidden" name="q" value={search} /><input type="hidden" name="category" value={categorySlug ?? ""} /><label htmlFor="catalogue-sort">Sort by</label><select id="catalogue-sort" name="sort" defaultValue={sort ?? "relevance"}><option value="relevance">Relevance</option><option value="price-asc">Price: low to high</option><option value="price-desc">Price: high to low</option></select><button type="submit">Apply</button></form>
             </div>
-            {products.length === 0 ? <EmptyState title="No products found" text="Try a different search or browse the full catalogue." /> : <div className="product-grid catalogue-products">{products.map((product) => <ProductCard key={product.id} product={product} price={prices.get(product.id) ?? null} />)}</div>}
+            {products.length === 0 ? <EmptyState title="No products found" text="Try a different search or browse the full catalogue." /> : <ProductGrid products={products} prices={prices} catalogue />}
           </section>
         </div>
       )}

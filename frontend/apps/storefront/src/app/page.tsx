@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Icon } from "@/components/Icon";
-import { ProductCard } from "@/components/ProductCard";
+import { ProductGrid } from "@/components/ProductGrid";
 import { CatalogueUnavailableError, listCategories, listProducts } from "@/lib/catalogue";
 import { pricesForProducts, PricingUnavailableError } from "@/lib/pricing";
 import { resolveTenantBrand } from "@/lib/tenant";
@@ -70,7 +70,7 @@ export default async function HomePage() {
       <section className="section section-tint">
         <div className="shell">
           <div className="section-heading"><div><p className="eyebrow">LIVE CATALOGUE</p><h2>Featured essentials</h2><p>Published products available from this store.</p></div><Link href="/products">Browse catalogue <Icon name="arrow" /></Link></div>
-          {catalogueError ? <CatalogueState title="We could not reach the catalogue" text="The store is temporarily unable to load products. Please try again shortly." /> : products.length === 0 ? <CatalogueState title="New products are on their way" text="This store has no published products yet." /> : <div className="product-grid">{products.map((product) => <ProductCard key={product.id} product={product} price={prices.get(product.id) ?? null} />)}</div>}
+          {catalogueError ? <CatalogueState title="We could not reach the catalogue" text="The store is temporarily unable to load products. Please try again shortly." /> : products.length === 0 ? <CatalogueState title="New products are on their way" text="This store has no published products yet." /> : <ProductGrid products={products} prices={prices} />}
         </div>
       </section>
 

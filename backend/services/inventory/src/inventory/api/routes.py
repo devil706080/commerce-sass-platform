@@ -11,6 +11,7 @@ from inventory.api.schemas import (
     BatchCreate,
     BatchStatusUpdate,
     InventoryAlert,
+    InventoryPreferences,
     InventoryDashboardSummary,
     Movement,
     Reservation,
@@ -35,6 +36,14 @@ def availability_service(request: Request, _context=Depends(availability_context
     return InventoryService(InventoryRepository(request.state.tenant_settings))
 
 
+@router.get("/store/availability", response_model=dict[UUID, bool])
+def store_stock(
+    product_id: list[UUID] = Query(min_length=1, max_length=100),
+    inventory: InventoryService = Depends(availability_service),
+):
+    return inventory.availability(product_id)
+
+
 @router.get("/store/availability/{product_id}", response_model=dict[str, int])
 def store_availability(
     product_id: UUID,
@@ -48,6 +57,16 @@ def translate(operation):
     try: return operation()
     except InventoryNotFound as exc: raise HTTPException(status_code=404, detail=str(exc)) from exc
     except InventoryConflict as exc: raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.get("/preferences", response_model=InventoryPreferences)
+def preferences(inventory: InventoryService = Depends(service)):
+    return inventory.preferences()
+
+
+@router.put("/preferences", response_model=InventoryPreferences)
+def update_preferences(payload: InventoryPreferences, inventory: InventoryService = Depends(service)):
+    return inventory.set_batch_tracking(payload.batch_tracking_enabled)
 
 
 @router.get("/warehouses", response_model=list[Warehouse])

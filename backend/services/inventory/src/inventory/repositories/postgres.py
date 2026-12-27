@@ -22,6 +22,21 @@ class InventoryRepository:
         self.settings = settings
         self.schema = identifier(settings.schema_name)
 
+    def preferences(self):
+        with connect(self.settings) as db:
+            return db.execute(
+                f"SELECT batch_tracking_enabled FROM {self.schema}.inventory_preferences WHERE singleton",
+                row_factory=dict_row,
+            ).fetchone()
+
+    def set_batch_tracking(self, enabled: bool):
+        with connect(self.settings) as db:
+            return db.execute(
+                f"UPDATE {self.schema}.inventory_preferences SET batch_tracking_enabled=%s "
+                "WHERE singleton RETURNING batch_tracking_enabled",
+                (enabled,), row_factory=dict_row,
+            ).fetchone()
+
     def list_warehouses(self):
         with connect(self.settings) as db:
             return db.execute(f"SELECT id,code,name,active FROM {self.schema}.warehouses ORDER BY name", row_factory=dict_row).fetchall()
@@ -49,10 +64,13 @@ class InventoryRepository:
             ).fetchall()
 
     def available_quantity(self, product_id: UUID, variant_id: UUID | None) -> int:
+        return self.available_quantities([product_id], variant_id)[product_id]
+
+    def available_quantities(self, ids: list[UUID], variant_id: UUID | None = None) -> dict[UUID, int]:
         with connect(self.settings) as db:
             row = db.execute(
                 f"""
-                SELECT GREATEST(0, s.on_hand - b.units
+                SELECT s.product_id, GREATEST(0, s.on_hand - b.units
                     - GREATEST(0, s.reserved - b.reserved) - s.damaged) + b.sellable
                 FROM {self.schema}.stock_items s
                 JOIN {self.schema}.warehouses w ON s.warehouse_id = w.id AND w.active
@@ -65,16 +83,25 @@ class InventoryRepository:
                            ), 0) AS sellable
                     FROM {self.schema}.batches WHERE stock_item_id = s.id
                 ) b
-                WHERE s.product_id = %s AND s.variant_id IS NOT DISTINCT FROM %s
-                LIMIT 2
+                WHERE s.product_id = ANY(%s) AND s.variant_id IS NOT DISTINCT FROM %s
                 """,
-                (product_id, variant_id),
+                (ids, variant_id),
             ).fetchall()
-        # Reservations currently support one stock item per product/variant.
-        return int(row[0][0]) if len(row) == 1 else 0
+        # Reservations support exactly one stock item per product/variant.
+        quantities: dict[UUID, int] = {}
+        for product_id, quantity in row:
+            quantities[product_id] = 0 if product_id in quantities else int(quantity)
+        return {key: quantities.get(key, 0) for key in ids}
 
     def create_stock_item(self, payload: StockItemCreate):
         with connect(self.settings) as db:
+            if payload.tracking_mode == "BATCH_EXPIRY":
+                preference = db.execute(
+                    f"SELECT batch_tracking_enabled FROM {self.schema}.inventory_preferences "
+                    "WHERE singleton FOR SHARE"
+                ).fetchone()
+                if not preference or not preference[0]:
+                    raise InventoryConflict("Enable batch tracking in Inventory before setting up this product.")
             try:
                 row = db.execute(f"INSERT INTO {self.schema}.stock_items(product_id,variant_id,sku,warehouse_id,low_stock_threshold,tracking_mode) VALUES (%s,%s,%s,%s,%s,%s) RETURNING id,product_id,variant_id,sku,warehouse_id,on_hand,reserved,damaged,(on_hand-reserved-damaged) AS available,low_stock_threshold,tracking_mode,version,updated_at", (payload.product_id, payload.variant_id, payload.sku, payload.warehouse_id, payload.low_stock_threshold, payload.tracking_mode), row_factory=dict_row).fetchone()
                 db.commit(); return row

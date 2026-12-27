@@ -171,6 +171,14 @@ class OrderRepository:
             raise PurchaseConflict("A request or feedback has already been submitted")
         return True
 
+    def review_summaries(self, product_ids):
+        return self.execute(
+            "SELECT product_id, count(*) AS count, round(avg(rating), 1)::float AS average "
+            "FROM {schema}.customer_requests WHERE kind='product_review' "
+            "AND rating IS NOT NULL AND product_id = ANY(%s) GROUP BY product_id",
+            (product_ids,),
+        ).fetchall()
+
     def reviews(self, product_id, rating, since, sort, offset):
         ordering = {"recent":"created_at DESC", "oldest":"created_at ASC", "highest":"rating DESC,created_at DESC",
                     "lowest":"rating ASC,created_at DESC"}[sort]

@@ -33,7 +33,10 @@ class CategoryRepository:
         return Category(id=row[0], name=row[1], slug=row[2], description=row[3])
 
     def delete(self, category_id):
-        with connect(self.settings) as db:
-            result = db.execute(f"DELETE FROM {self.table} WHERE id = %s", (category_id,))
-            if result.rowcount == 0: raise LookupError("Category not found")
-            db.commit()
+        try:
+            with connect(self.settings) as db:
+                result = db.execute(f"DELETE FROM {self.table} WHERE id = %s", (category_id,))
+                if result.rowcount == 0:
+                    raise LookupError("Category not found")
+        except psycopg.errors.ForeignKeyViolation as exc:
+            raise ValueError("Move products to another category before deleting this one.") from exc

@@ -23,6 +23,7 @@ def get_product(product_id: UUID, _context=Depends(admin_context), products: Pro
 @router.post("", response_model=Product, status_code=201)
 def create_product(payload: ProductCreate, _context=Depends(admin_context), products: ProductService = Depends(service)):
     try: return products.create_product(payload)
+    except LookupError as exc: raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc: raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 @router.patch("/{product_id}", response_model=Product)
@@ -47,5 +48,4 @@ def attach_category(product_id: UUID, category_id: UUID, _context=Depends(admin_
 
 @router.delete("/{product_id}/categories/{category_id}", status_code=204)
 def detach_category(product_id: UUID, category_id: UUID, _context=Depends(admin_context), products: ProductService = Depends(service)):
-    try: products.detach_category(product_id, category_id)
-    except LookupError as exc: raise HTTPException(status_code=404, detail=str(exc)) from exc
+    raise HTTPException(status_code=409, detail="A product needs one category. Assign a replacement instead.")

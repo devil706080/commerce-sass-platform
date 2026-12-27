@@ -79,7 +79,13 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   return response.status === 204 ? (undefined as T) : (response.json() as Promise<T>);
 }
 
+type InventoryPreferences = { batch_tracking_enabled: boolean };
+
 export const inventoryApi = {
+  preferences: () => request<InventoryPreferences>("/api/v1/preferences"),
+  setBatchTracking: (enabled: boolean) => request<InventoryPreferences>("/api/v1/preferences", {
+    method: "PUT", body: JSON.stringify({ batch_tracking_enabled: enabled }),
+  }),
   warehouses: () => request<Warehouse[]>("/api/v1/warehouses"),
   stockItems: () => request<StockItem[]>("/api/v1/stock-items"),
   createStockItem: (input: {

@@ -4,7 +4,7 @@ from uuid import UUID
 import httpx
 import jwt
 import psycopg
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 
 from checkout_orchestrator.api.dependencies import Config, access
 from checkout_orchestrator.api.schemas import CheckoutRequest, CheckoutResponse, ReviewLine
@@ -120,18 +120,29 @@ def order_request(order_id: UUID, payload: dict, config: Config, principal=Depen
         raise HTTPException(503, "Order requests temporarily unavailable") from None
 
 
+@router.get("/api/v1/products/review-summaries")
+def review_summaries(config: Config, context: Annotated[str, Header(alias="X-Tenant-Context")],
+                     product_id: list[UUID] = Query(min_length=1, max_length=100)):
+    return _reviews(config, context, "review-summaries", {"product_id": [str(key) for key in product_id]})
+
+
 @router.get("/api/v1/products/{product_id}/reviews")
 def product_reviews(product_id: UUID, config: Config, context: Annotated[str, Header(alias="X-Tenant-Context")],
                     rating: int | None = None, since: str | None = None, sort: str = "recent", offset: int = 0):
+    filters = dict(rating=rating, since=since, sort=sort, offset=offset)
+    return _reviews(config, context, f"{product_id}/reviews", {k: v for k, v in filters.items() if v is not None})
+
+
+def _reviews(config, context, path, params):
     from checkout_orchestrator.core.security import checkout_tenant
     try:
         tenant = checkout_tenant(context,config)
         with httpx.Client(timeout=5) as client:
             gateway = CommerceGateway(client,config,tenant,None)
-            result = client.get(f"{str(config.orders_api_internal_url).rstrip('/')}/_internal/products/{product_id}/reviews",
+            result = client.get(f"{str(config.orders_api_internal_url).rstrip('/')}/_internal/products/{path}",
                 headers={"X-Tenant-Context":gateway.context("orders","orders-api","checkout"),
                          "X-Orders-Checkout-Token":config.orders_checkout_token.get_secret_value()},
-                params={k:v for k,v in dict(rating=rating,since=since,sort=sort,offset=offset).items() if v is not None})
+                params=params)
             if result.status_code == 422:
                 raise HTTPException(422,"Invalid review filter")
             result.raise_for_status()

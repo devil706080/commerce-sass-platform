@@ -102,6 +102,7 @@ services:
       TENANT_DATABASE_PROVISIONER_PASSWORD: ${TENANT_DATABASE_PROVISIONER_PASSWORD:?Run scripts/bootstrap_local.py first}
       LOCAL_PROVISIONED_SECRETS_DIR: /var/lib/platform-secrets
     volumes:
+      - ../../backend/services/catalogue/migrations:/migrations/catalogue:ro
       - provisioned_secrets:/var/lib/platform-secrets:ro
     depends_on:
       postgres:
@@ -321,6 +322,7 @@ services:
         NEXT_PUBLIC_KEYCLOAK_CLIENT_ID: ${KEYCLOAK_STOREFRONT_CLIENT_ID:-storefront}
     environment:
       IDENTITY_API_INTERNAL_URL: http://identity-access:8030
+      INVENTORY_API_INTERNAL_URL: http://inventory:8040
       STOREFRONT_CHECKOUT_ENABLED: ${STOREFRONT_CHECKOUT_ENABLED:-false}
       CHECKOUT_API_INTERNAL_URL: http://checkout:8070
       CART_API_INTERNAL_URL: http://cart:8050

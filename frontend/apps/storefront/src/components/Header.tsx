@@ -1,3 +1,4 @@
+import { CartLinks } from "./CartActions";
 import { AccountMenu } from "./AccountMenu";
 import Link from "next/link";
 import type { CatalogueCategory, TenantBrand } from "@/lib/types";
@@ -24,8 +25,7 @@ export function Header({ brand, categories }: { brand: TenantBrand; categories: 
         </form>
         <nav className="header-actions" aria-label="Customer actions">
           <AccountMenu />
-          <button className="icon-button" type="button" aria-label="Wishlist unavailable until account service is enabled"><Icon name="heart" /></button>
-          {process.env.STOREFRONT_CART_ENABLED === "true" && <Link href="/cart" className="icon-button" aria-label="Shopping cart"><Icon name="cart" /></Link>}
+          {process.env.STOREFRONT_CART_ENABLED === "true" && <CartLinks />}
         </nav>
       </div>
       <nav className="category-nav" aria-label="Product categories">

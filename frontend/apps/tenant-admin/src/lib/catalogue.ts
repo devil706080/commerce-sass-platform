@@ -1,4 +1,8 @@
 export type ProductDetails = {
+  product_type: "general" | "medicine";
+  ingredients?: { name: string; strength: string }[] | null;
+  delivery_days?: number | null;
+  recommendation_url?: string | null;
   manufacturer?: string | null;
   composition?: string | null;
   strength?: string | null;
@@ -11,7 +15,7 @@ import { getAccessToken } from "./keycloak";
 
 export type Category = { id: string; name: string; slug: string; description: string | null };
 export type Product = ProductDetails & { id: string; sku: string; name: string; description: string | null; price_cents: number; published: boolean };
-export type ProductInput = ProductDetails & { sku: string; name: string; description?: string; price_cents: number; published: boolean };
+export type ProductInput = ProductDetails & { category_id: string; sku: string; name: string; description?: string; price_cents: number; published: boolean };
 export type CategoryInput = { name: string; slug: string; description?: string };
 export type ProductImage = { id: string; url: string; alt_text: string | null; sort_order: number };
 
@@ -49,6 +53,23 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
 export const catalogueApi = {
   products: () => request<Product[]>("/api/v1/products?limit=100"),
+  async catalogueEntries(withImages: boolean) {
+    const result: { product: Product; categories: Category[]; images: ProductImage[] }[] = [];
+    const limit = 100;
+    for (;;) {
+      const batch = await request<Product[]>(`/api/v1/products?limit=${limit}&offset=${result.length}`);
+      // Bound concurrent detail requests while hydrating the local filter index.
+      for (let start = 0; start < batch.length; start += 5) {
+        const entries = await Promise.all(batch.slice(start, start + 5).map(async product => ({
+          product,
+          categories: await catalogueApi.productCategories(product.id),
+          images: withImages ? await catalogueApi.productImages(product.id) : [],
+        })));
+        result.push(...entries);
+      }
+      if (batch.length < limit) return result;
+    }
+  },
   categories: () => request<Category[]>("/api/v1/categories"),
   createCategory: (input: CategoryInput) => request<Category>("/api/v1/categories", { method: "POST", body: JSON.stringify(input) }),
   updateCategory: (id: string, input: Pick<CategoryInput, "name" | "description">) => request<Category>(`/api/v1/categories/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) }),
@@ -57,8 +78,6 @@ export const catalogueApi = {
   updateProduct: (id: string, input: Partial<ProductInput>) => request<Product>(`/api/v1/products/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) }),
   deleteProduct: (id: string) => request<void>(`/api/v1/products/${encodeURIComponent(id)}`, { method: "DELETE" }),
   productCategories: (id: string) => request<Category[]>(`/api/v1/products/${encodeURIComponent(id)}/categories`),
-  attachCategory: (productId: string, categoryId: string) => request<void>(`/api/v1/products/${encodeURIComponent(productId)}/categories/${encodeURIComponent(categoryId)}`, { method: "PUT" }),
-  detachCategory: (productId: string, categoryId: string) => request<void>(`/api/v1/products/${encodeURIComponent(productId)}/categories/${encodeURIComponent(categoryId)}`, { method: "DELETE" }),
   productImages: (productId: string) => request<ProductImage[]>(`/api/v1/products/${encodeURIComponent(productId)}/images`),
   addProductImage: (productId: string, input: Omit<ProductImage, "id">) => request<ProductImage>(`/api/v1/products/${encodeURIComponent(productId)}/images`, { method: "POST", body: JSON.stringify(input) }),
   updateProductImage: (productId: string, imageId: string, input: Partial<Omit<ProductImage, "id">>) => request<ProductImage>(`/api/v1/products/${encodeURIComponent(productId)}/images/${encodeURIComponent(imageId)}`, { method: "PATCH", body: JSON.stringify(input) }),

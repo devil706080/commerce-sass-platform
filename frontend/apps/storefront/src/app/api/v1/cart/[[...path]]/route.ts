@@ -82,11 +82,11 @@ async function cart(request: NextRequest, { params }: { params: Promise<{ path?:
       if (method === "PATCH" && input && typeof input.saved_for_later === "boolean" && input.quantity === undefined) {
         body = JSON.stringify({ saved_for_later: input.saved_for_later });
       } else {
-        if (!input || input.saved_for_later !== undefined || typeof input.quantity !== "number" || !Number.isInteger(input.quantity)
+        if (!input || (input.saved_for_later !== undefined && !(add && input.saved_for_later === true)) || typeof input.quantity !== "number" || !Number.isInteger(input.quantity)
           || input.quantity < 1 || input.quantity > 1000 || (add && !uuid.test(input.product_id ?? ""))) {
           return reply({ detail: "Invalid cart item or quantity" }, 422);
         }
-        body = JSON.stringify(add ? { product_id: input.product_id, quantity: input.quantity } : { quantity: input.quantity });
+        body = JSON.stringify(add ? { product_id: input.product_id, quantity: input.quantity, saved_for_later: input.saved_for_later } : { quantity: input.quantity });
       }
     }
     if (authorization) {

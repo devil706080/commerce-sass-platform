@@ -110,6 +110,11 @@ def submit_customer_request(order_id: UUID, payload: CustomerRequest,
     return {"status": "received"}
 
 
+@router.get("/_internal/products/review-summaries")
+def review_summaries(product_id: list[UUID] = Query(min_length=1, max_length=100), access=Depends(authorize)):
+    return OrderService(*access).review_summaries(product_id)
+
+
 @router.get("/_internal/products/{product_id}/reviews")
 def product_reviews(product_id: UUID, rating: int | None = Query(None,ge=1,le=5), since: date | None = None,
                     sort: Literal["recent","oldest","highest","lowest"]="recent", offset: int = Query(0,ge=0),

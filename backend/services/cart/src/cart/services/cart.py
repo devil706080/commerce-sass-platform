@@ -26,17 +26,22 @@ class CartService:
         row = self.repository.cart(cart_id); self._authorize(row, subject, guest_token)
         return self._view(row)
 
-    def add(self, cart_id: UUID, product_id: UUID, variant_id: UUID | None, quantity: int, subject: str | None, guest_token: str | None, key: str, digest: str) -> Cart:
+    def add(self, cart_id: UUID, product_id: UUID, variant_id: UUID | None, quantity: int, subject: str | None, guest_token: str | None, key: str, digest: str, *, saved: bool = False) -> Cart:
         with self.repository.mutation(cart_id) as repo:
             row = repo.cart(cart_id)
             self._authorize(row, subject, guest_token)
             if not repo.claim(cart_id, "ADD_LINE", key, digest):
                 return self._view(row)
             current = repo.line_for_product(cart_id, product_id, variant_id)
+            if saved and current:
+                if not current.get("saved_for_later"):
+                    raise CartConflict("Already in your cart. Use Save for later in the cart to move it.")
+                return self._view(row)
             desired = quantity + (current["quantity"] if current and not current.get("saved_for_later") else 0)
             product = self.gateway.validate(product_id, variant_id, row["currency"])
-            self._check_quantity(desired, product)
-            repo.upsert_line(cart_id, product.model_dump(), desired)
+            if not saved:
+                self._check_quantity(desired, product)
+            repo.upsert_line(cart_id, {**product.model_dump(), "saved_for_later": saved}, desired)
             return self._view(repo.cart(cart_id))
 
     def update(self, cart_id: UUID, line_id: UUID, quantity: int, subject: str | None, guest_token: str | None, key: str, digest: str) -> Cart:

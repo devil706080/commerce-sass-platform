@@ -15,6 +15,8 @@ Stock availability, reservation/commit/release, batch and expiry operations.
 
 ## Implemented API
 
+- `GET/PUT /api/v1/preferences` reads or changes `batch_tracking_enabled` for the authenticated tenant. Inventory migration 004 preserves existing batch users and defaults other stores to simple tracking. Disabling this setting blocks new batch-tracked stock items. Existing receipts, holds and batch history remain accessible.
+- `GET /api/v1/store/availability` accepts up to 100 repeated `product_id` values and returns sellability flags under the storefront availability context.
 - `GET/POST /api/v1/warehouses`
 - `GET/POST /api/v1/stock-items`
 - `GET /api/v1/availability/{sku}`

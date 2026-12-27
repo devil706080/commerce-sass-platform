@@ -18,6 +18,15 @@ class InventoryService:
     def __init__(self, repository: InventoryRepository):
         self.repository = repository
 
+    def availability(self, ids: list[UUID]) -> dict[UUID, bool]:
+        return {key: value > 0 for key, value in self.repository.available_quantities(ids).items()}
+
+    def preferences(self):
+        return self.repository.preferences()
+
+    def set_batch_tracking(self, enabled: bool):
+        return self.repository.set_batch_tracking(enabled)
+
     def list_warehouses(self): return self.repository.list_warehouses()
     def create_warehouse(self, payload: WarehouseCreate): return self.repository.create_warehouse(payload)
     def list_stock(self, sku: str | None = None): return self.repository.list_stock(sku)

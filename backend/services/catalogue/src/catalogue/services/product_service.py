@@ -10,4 +10,3 @@ class ProductService:
     def delete_product(self, product_id): return self.repository.delete(product_id)
     def product_categories(self, product_id): return self.repository.categories(product_id)
     def attach_category(self, product_id, category_id): return self.repository.attach_category(product_id, category_id)
-    def detach_category(self, product_id, category_id): return self.repository.detach_category(product_id, category_id)

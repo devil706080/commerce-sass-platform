@@ -1,5 +1,6 @@
 "use client";
 
+import { useStoreCart } from "./CartActions";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { customerSession, customerAccessToken, signInCustomer } from "@/lib/customer-session";
@@ -9,6 +10,7 @@ const steps = ["Address", "Delivery", "Payment", "Review"];
 const emptyAddress: Address = { recipient: "", phone: "", address_line: "", city: "", region: "", postal_code: "", country_code: "" };
 
 export function CheckoutForm() {
+  const { refresh } = useStoreCart();
   const attempt = useRef({ request: "", key: "" });
   const submitting = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -76,6 +78,7 @@ export function CheckoutForm() {
       const result = await response.json();
       if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : "Checkout is unavailable. Try again.");
       setQuote(result);
+      if (result.order_id) refresh();
       if (result.stage === "FAILED") setError("Stock could not be reserved. Start a new checkout to get a fresh quote.");
       else if (!confirming) go(1);
     } catch (cause) {

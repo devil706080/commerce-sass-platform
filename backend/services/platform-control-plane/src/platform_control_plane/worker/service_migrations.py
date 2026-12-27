@@ -21,6 +21,20 @@ SERVICE_CODES = {
 CATALOGUE_PRODUCT_RUNTIME_PRIVILEGES = "SELECT, INSERT, UPDATE, DELETE"
 
 
+def apply_catalogue_details(service: psycopg.Connection, schema_name: str) -> None:
+    # The base tables and category assignments must exist before the single-category constraint.
+    with service.transaction():
+        if service.execute(
+            "SELECT 1 FROM information_schema.columns WHERE table_schema=%s "
+            "AND table_name='products' AND column_name='product_type'",
+            (schema_name,),
+        ).fetchone():
+            return
+        for filename in ("002_pharmacy_details.sql", "003_product_details.sql"):
+            statement = (Path("/migrations/catalogue") / filename).read_text(encoding="utf-8")
+            service.execute(sql.SQL(statement).format(schema=sql.Identifier(schema_name)))
+
+
 def run_service_migrations(settings: WorkerSettings) -> None:
     control_dsn = (
         settings.worker_database_url()
@@ -124,6 +138,7 @@ def run_service_migrations(settings: WorkerSettings) -> None:
                                 sql.Identifier(runtime_role),
                             )
                         )
+                        apply_catalogue_details(service, schema_name)
                     elif service_key == "inventory_fixture":
                         service.execute(
                             sql.SQL(

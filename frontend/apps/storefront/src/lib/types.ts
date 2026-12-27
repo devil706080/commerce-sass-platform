@@ -1,4 +1,8 @@
 export type ProductDetails = {
+  product_type: "general" | "medicine";
+  ingredients?: { name: string; strength: string }[] | null;
+  delivery_days?: number | null;
+  recommendation_url?: string | null;
   manufacturer?: string | null;
   composition?: string | null;
   strength?: string | null;

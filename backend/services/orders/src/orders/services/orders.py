@@ -44,6 +44,10 @@ class OrderService:
         with connect(self.settings) as connection:
             return OrderRepository(connection, self.schema).submit_request(order_id, subject, request)
 
+    def review_summaries(self, product_ids):
+        with connect(self.settings) as connection:
+            return OrderRepository(connection, self.schema).review_summaries(product_ids)
+
     def reviews(self, product_id, rating, since, sort, offset):
         with connect(self.settings) as connection:
             return OrderRepository(connection,self.schema).reviews(product_id,rating,since,sort,offset)

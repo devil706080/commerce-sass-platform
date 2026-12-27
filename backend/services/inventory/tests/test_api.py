@@ -41,9 +41,23 @@ def test_store_availability_is_tenant_scoped_and_cannot_grant_staff_access(tmp_p
         assert client.get(url).status_code == 404
         assert client.get(url, headers=headers).json() == {"available_quantity": 4}
         assert client.get("/api/v1/stock-items", headers=headers).status_code == 401
+        monkeypatch.setattr(InventoryRepository, "available_quantities", lambda self, ids: {ids[0]: 4, ids[1]: 0})
+        bulk = "/api/v1/store/availability"
+        params = {"product_id": [str(product_id), str(variant_id)]}
+        assert client.get(bulk, params=params, headers=headers).json() == {
+            str(product_id): True, str(variant_id): False,
+        }
+        assert client.get(bulk, params={"product_id": [str(product_id)] * 101}, headers=headers).status_code == 422
+        assert client.put("/api/v1/preferences", json={"batch_tracking_enabled": True}, headers=headers).status_code == 401
         claims["channel"] = "tenant_admin"
         headers["X-Tenant-Context"] = jwt.encode(claims, secret, algorithm="HS256")
         assert client.get(url, headers=headers).status_code == 403
+
+
+def test_preferences_require_staff():
+    with TestClient(app) as client:
+        assert client.get("/api/v1/preferences").status_code == 401
+        assert client.put("/api/v1/preferences", json={"batch_tracking_enabled": True}).status_code == 401
 
 
 def test_health_is_public() -> None:

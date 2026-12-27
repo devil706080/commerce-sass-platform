@@ -56,6 +56,9 @@ def test_cart_serializes_adds_and_rolls_back_failed_idempotency_claims():
             commerce.available = 0
             replay = cart.add(active.id, product_id, None, 1, None, secret, "same-key", "a" * 64)
             assert replay.lines[0].quantity == 3
+            with pytest.raises(CartConflict):
+                cart.add(active.id, product_id, None, 1, None, secret, "save-active", "e" * 64, saved=True)
+            assert cart.get(active.id, None, secret).lines[0].quantity == 3
             line_id = replay.lines[0].id
             saved = cart.set_saved(active.id, line_id, True, None, secret, "save-key", "c" * 64)
             assert saved.lines == [] and saved.estimated_subtotal_cents == 0
@@ -66,5 +69,12 @@ def test_cart_serializes_adds_and_rolls_back_failed_idempotency_claims():
             commerce.available = 3
             restored = cart.set_saved(active.id, line_id, False, None, secret, "restore-key", "d" * 64)
             assert restored.saved_lines == [] and restored.estimated_subtotal_cents == 300
+            other, token = cart.create(None)
+            for key in ["save-first", "save-first", "save-again"]:
+                result = cart.add(other.id, product_id, None, 1, None, token, key, "f" * 64, saved=True)
+                assert result.lines == [] and result.estimated_subtotal_cents == 0
+                assert len(result.saved_lines) == 1 and result.saved_lines[0].quantity == 1
+            moved = cart.add(other.id, product_id, None, 1, None, token, "move-item", "g" * 64)
+            assert not moved.saved_lines and moved.lines[0].quantity == 1
         finally:
             connection.execute(f"DROP SCHEMA {schema} CASCADE")
