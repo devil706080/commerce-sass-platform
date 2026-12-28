@@ -4,9 +4,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { productAvailability } from "@/components/ProductGrid";
-import { ProductImage } from "@/components/ProductImage";
+import { ProductGallery } from "@/components/ProductGallery";
 import { AddToCart, SaveProduct } from "@/components/CartActions";
-import { formatMoney, getProduct } from "@/lib/catalogue";
+import { formatMoney, getProduct, getProductImages, mediaReference } from "@/lib/catalogue";
 import { priceForProduct, PricingUnavailableError } from "@/lib/pricing";
 
 import "./product-detail.css";
@@ -30,13 +30,16 @@ export default async function ProductDetailPage({ params, searchParams }: { para
   let product;
   try { product = await getProduct((await params).id); }
   catch (error) { if (error instanceof Error && error.message === "Product not found") notFound(); throw error; }
-  const [price, stock, reviews] = await Promise.all([
+  const [price, stock, reviews, photos] = await Promise.all([
     priceForProduct(product).catch(error => {
       if (error instanceof PricingUnavailableError) return null;
       throw error;
     }),
     productAvailability(new URLSearchParams({ product_id: product.id })),
     getProductReviews(product.id, query),
+    getProductImages(product.id).then(images => images
+      .filter(image => mediaReference.test(image.url))
+      .map(({ id, alt_text }) => ({ id, alt: alt_text || product.name }))).catch(() => []),
   ]);
   const available = stock?.[product.id];
   const shopping = process.env.STOREFRONT_CART_ENABLED === "true" && !!price && !product.prescription_required;
@@ -49,10 +52,10 @@ export default async function ProductDetailPage({ params, searchParams }: { para
       {fromOrders !== undefined && <Link className="checkout-edit" href={`/orders?${orderQuery}`}>Back to my orders</Link>}
       <nav className="breadcrumbs" aria-label="Breadcrumb"><Link href="/">Home</Link><span>/</span><Link href="/products">Catalogue</Link><span>/</span><span>{product.name}</span></nav>
       <div className="product-detail">
-        <div className="product-detail-art">
-          <ProductImage id={product.id} name={product.name} medicine={product.product_type === "medicine"} eager />
+        <ProductGallery key={product.id} id={product.id} name={product.name} photos={photos}
+          medicine={product.product_type === "medicine"}>
           {shopping && <SaveProduct productId={product.id} name={product.name} />}
-        </div>
+        </ProductGallery>
         <div className="product-detail-copy">
           <ProductBadges product={product} offer={price?.offer_label} />
           <div>

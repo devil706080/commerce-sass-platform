@@ -1,14 +1,13 @@
 import json
 from dataclasses import dataclass, replace
-from pathlib import Path
 from typing import Annotated
-from urllib.parse import quote_plus
 from uuid import UUID
 
 import jwt
 from fastapi import Depends, Header, HTTPException, Request, Security
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import PyJWKClient
+from psycopg.conninfo import make_conninfo
 
 bearer_scheme = HTTPBearer(bearerFormat="JWT")
 
@@ -39,10 +38,11 @@ def require_media_identity(
         )
     except (jwt.PyJWTError, OSError, ValueError):
         raise HTTPException(401, "Invalid access token") from None
-    roles = claims.get("realm_access", {}).get("roles", [])
+    realm = claims.get("realm_access")
+    roles = realm.get("roles") if isinstance(realm, dict) else None
     subject = claims.get("sub")
     if (
-        not isinstance(subject, str)
+        not isinstance(subject, str) or not subject.strip()
         or not isinstance(roles, list)
         or not any(role in roles for role in ("tenant-admin", "platform-operator"))
     ):
@@ -83,39 +83,50 @@ def require_tenant_context(
         channel = context["channel"]
         if channel not in {"tenant_admin", "storefront"}:
             raise ValueError("invalid tenant channel")
-        tenant_id = str(UUID(str(context["tenant_id"])))
+        tenant = UUID(str(context["tenant_id"]))
+        database = f"t_{tenant.hex}"
+        role = f"{database}_{settings.schema}_rt"
         reference = str(context["secret_reference"])
-        filename = reference.removeprefix("local-volume://")
+        secret_id = UUID(reference.removeprefix("local-volume://").removesuffix(".json"))
+        filename = f"{secret_id}.json"
         if (
-            not reference.startswith("local-volume://")
-            or not filename
-            or Path(filename).name != filename
+            reference != f"local-volume://{filename}"
+            or context["database_name"] != database
+            or context["runtime_role"] != role
+            or context["schema_name"] != settings.schema
+            or not isinstance(context["hostname"], str)
+            or not context["hostname"].strip()
         ):
-            raise ValueError("invalid secret reference")
-        payload = json.loads(
-            (settings.provisioned_secrets_dir / filename).read_text(encoding="utf-8")
+            raise ValueError("Invalid media binding")
+        secret = settings.provisioned_secrets_dir / filename
+        if secret.is_symlink():
+            raise ValueError("Invalid credential path")
+        password = json.loads(secret.read_text(encoding="utf-8"))["runtime_password"]
+        if not isinstance(password, str) or not password:
+            raise ValueError("Missing media credential")
+        database_url = make_conninfo(
+            user=role, password=password, host=settings.db_host, port=settings.db_port,
+            dbname=database, connect_timeout=3,
         )
-        database_url = "postgresql://{}:{}@{}:{}/{}".format(
-            quote_plus(str(context["runtime_role"])),
-            quote_plus(payload["runtime_password"]),
-            settings.db_host,
-            settings.db_port,
-            context["database_name"],
-        )
+        root = settings.storage_root.resolve() / str(tenant)
+        if root.is_symlink() or root.resolve() != root:
+            raise ValueError("Invalid media directory")
         request.state.tenant_settings = replace(
             settings,
             database_url=database_url,
-            schema=str(context["schema_name"]),
-            storage_root=settings.storage_root / tenant_id,
+            storage_root=root,
         )
+        request.state.prescription_requested = context.get("prescription_requested") is True
+        request.state.prescription_management = context.get("prescription_management") is True
         request.state.tenant_channel = channel
+        request.state.tenant_id = tenant
+        request.state.tenant_hostname = context["hostname"]
     except (
         jwt.PyJWTError,
         KeyError,
         OSError,
         TypeError,
         ValueError,
-        json.JSONDecodeError,
     ):
         raise HTTPException(401, "Invalid tenant context") from None
 

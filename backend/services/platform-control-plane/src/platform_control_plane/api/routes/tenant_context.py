@@ -125,7 +125,10 @@ def issue_tenant_context(
     row = (
         session.execute(
             text(
-                "SELECT t.id AS tenant_id,t.initial_owner_email,d.hostname,s.database_name,s.schema_name,"
+                "SELECT t.id AS tenant_id,t.initial_owner_email,"
+                "t.prescription_requested,"
+                "(t.prescription_requested AND t.prescription_cleared) AS prescription_management,"
+                "d.hostname,s.database_name,s.schema_name,"
                 "s.runtime_role,s.secret_reference FROM tenant_domains d "
                 "JOIN tenants t ON t.id=d.tenant_id "
                 "JOIN tenant_service_databases s ON s.tenant_id=t.id AND s.service_key=:service "
@@ -148,6 +151,10 @@ def issue_tenant_context(
         raise HTTPException(status_code=404, detail="Active tenant service context not found")
     now = datetime.now(UTC)
     context = dict(row)
+    if service_key != "media_fixture":
+        context.pop("prescription_requested", None)
+    if service_key not in {"media_fixture", "checkout", "catalogue_fixture"}:
+        context.pop("prescription_management", None)
     context["tenant_id"] = str(context["tenant_id"])
     owner_email = context.pop("initial_owner_email", None)
     claims = {

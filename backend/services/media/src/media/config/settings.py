@@ -17,11 +17,17 @@ class Settings:
     provisioned_secrets_dir: Path
     db_host: str
     db_port: int
+    sample_tenant: str = ""
+    private_documents: bool = False
+    identity_url: str = ""
 
 
 def load_settings() -> Settings:
     return Settings(
         database_url=None,
+        sample_tenant=os.getenv("MEDIA_SAMPLE_TENANT_ID", ""),
+        private_documents=os.getenv("MEDIA_PRIVATE_DOCUMENTS_ENABLED") == "true",
+        identity_url=os.getenv("IDENTITY_API_INTERNAL_URL", "").rstrip("/"),
         schema=os.getenv("MEDIA_SCHEMA", "medfx"),
         storage_root=Path(os.getenv("MEDIA_STORAGE_ROOT", "/var/lib/commerce-media")),
         issuer=os.getenv("MEDIA_OIDC_ISSUER", ""),

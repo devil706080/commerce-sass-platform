@@ -84,10 +84,15 @@ export const catalogueApi = {
   deleteProductImage: (productId: string, imageId: string) => request<void>(`/api/v1/products/${encodeURIComponent(productId)}/images/${encodeURIComponent(imageId)}`, { method: "DELETE" }),
 };
 
-export async function uploadProductImage(file: File): Promise<{ id: string; url: string; width: number; height: number }> {
-  const base = "/api/tenant/media";
+export function validateProductImage(file: File) {
+  if (!file.size) throw new Error("Choose a non-empty image");
   if (!file.type.match(/^image\/(jpeg|png|webp)$/)) throw new Error("Choose a JPEG, PNG, or WebP image");
   if (file.size > 5 * 1024 * 1024) throw new Error("Image must be no larger than 5 MB");
+}
+
+export async function uploadProductImage(file: File): Promise<{ id: string; url: string; width: number; height: number }> {
+  const base = "/api/tenant/media";
+  validateProductImage(file);
   const token = await getAccessToken(); const body = new FormData(); body.append("file", file);
   const response = await fetch(`${base}/api/v1/media`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body });
   const payload = await response.json().catch(() => null) as { detail?: unknown; id?: string; url?: string; width?: number; height?: number } | null;

@@ -1,0 +1,9 @@
+.page { max-width: 52rem; }
+.page form { display: grid; gap: 18px; padding: clamp(16px, 4vw, 32px); border-radius: 18px; background: var(--surface); margin: 24px 0; }
+.page h2 { font-size: 1.15rem; margin: 0; }
+.page label { min-width: 0; line-height: 1.55; }
+.page input[type=file] { display: block; width: 100%; margin-top: 8px; padding: 14px; background: white; border: 1px dashed var(--brand); border-radius: 10px; }
+.page button { justify-self: start; border-radius: 10px; padding: 11px 16px; border: 1px solid var(--brand); color: var(--brand); background: white; cursor: pointer; }
+.page form button { background: var(--brand); color: white; }
+.page button:disabled { opacity: .55; cursor: default; }
+.row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 16px 0; border-bottom: 1px solid #dce4eb; }

@@ -8,12 +8,14 @@ import { PharmacyFields, pharmacyValues } from "./PharmacyFields";
 import { ProductReturnPolicy, saveReturnPolicy } from "./ProductReturnPolicy";
 import { ProductPricingEditor } from "@/features/pricing/ProductPricingEditor";
 import {
-  catalogueApi, Category, deleteUploadedImage, mediaAssetId,
-  mediaDisplayUrl, Product, ProductImage, uploadProductImage,
+  catalogueApi, Category,
+  mediaDisplayUrl, Product, ProductImage,
 } from "@/lib/catalogue";
 import { idempotencyKey, inventoryApi, StockItem } from "@/lib/inventory";
 import { formatPrice, hasActivePrice, minorUnits, PriceSchedule, pricingApi, regularPrice, validCurrency } from "@/lib/pricing";
 
+import { cleanImage, savePhotos, type Photo } from "./productImages";
+import { ProductPhotos } from "./ProductPhotos";
 import { NewProduct, blankForm, type ProductForm } from "./NewProduct";
 
 export function ProductsWorkspace({ onOpenInventory }: { onOpenInventory: () => void }) {
@@ -81,11 +83,6 @@ export function ProductsWorkspace({ onOpenInventory }: { onOpenInventory: () => 
       setSearch(""); setStatus("All"); setCategory("");
       setForm(blankForm);
       try {
-        if (form.image) await addImage(product, form.image, 0);
-      } catch (cause) {
-        throw new Error(`${product.name} was saved as a draft. Check the image in Manage, then set up pricing and stock. ${message(cause)}`);
-      }
-      try {
         await pricingApi.setBasePrice({ product_id: product.id, variant_id: null, currency: form.currency, mrp_minor: mrp, selling_price_minor: sellingPrice });
       } catch (cause) {
         throw new Error(`${product.name} was saved as a draft, but pricing setup needs attention. Open the product's Manage editor to retry. ${message(cause)}`);
@@ -100,13 +97,18 @@ export function ProductsWorkspace({ onOpenInventory }: { onOpenInventory: () => 
       } catch (cause) {
         throw new Error(`${product.name} was saved as a draft, but inventory setup needs attention. Open Inventory to retry. ${message(cause)}`);
       }
+      try {
+        await savePhotos(product.id, product.name, [], form.photos);
+      } catch (cause) {
+        throw new Error(`${product.name} is a draft with pricing and stock saved. Check images in Manage before publishing. ${message(cause)}`);
+      }
       if (form.published) await catalogueApi.updateProduct(product.id, { published: true });
       return `${product.name} was created and inventory tracking is ready.`;
     });
   }
 
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (!editing) return; const data = new FormData(event.currentTarget);
+  async function save(event: FormEvent<HTMLFormElement>, photos: Photo[]) {
+    event.preventDefault(); if (!editing || busy) return; const data = new FormData(event.currentTarget);
     await execute(`edit-${editing.id}`, async () => {
       const name = String(data.get("name")).trim();
       const published = data.get("published") === "on";
@@ -118,10 +120,11 @@ export function ProductsWorkspace({ onOpenInventory }: { onOpenInventory: () => 
       } catch {
         throw new Error("Product saved. Return period could not be saved. Retry Save to finish.");
       }
-      const file = data.get("image");
-      if (file instanceof File && file.size) {
-        try { await addImage(editing, file, (images[editing.id] ?? []).length); }
-        catch (cause) { throw new Error("Details saved. Image upload failed. " + message(cause)); }
+      try {
+        await savePhotos(editing.id, name, images[editing.id] ?? [], photos);
+      } catch (cause) {
+        setEditing(null);
+        throw new Error("Details saved. Reopen Manage to check which images were saved. " + message(cause));
       }
       setEditing(null); return "Product changes saved.";
     });
@@ -132,15 +135,6 @@ export function ProductsWorkspace({ onOpenInventory }: { onOpenInventory: () => 
     if (!window.confirm(`Delete ${product.name}?`)) return;
     await execute(`delete-${product.id}`, async () => { const assets = images[product.id] ?? []; await catalogueApi.deleteProduct(product.id); await Promise.all(assets.map(cleanImage)); return `${product.name} was deleted.`; });
   }
-  async function removeImage(product: Product, image: ProductImage) {
-    await execute(`image-${image.id}`, async () => { await catalogueApi.deleteProductImage(product.id, image.id); await cleanImage(image); return "Image removed."; });
-  }
-  async function addImage(product: Product, file: File, order: number) {
-    const asset = await uploadProductImage(file);
-    try { await catalogueApi.addProductImage(product.id, { url: asset.url, alt_text: product.name, sort_order: order }); }
-    catch (cause) { await deleteUploadedImage(asset.id).catch(() => undefined); throw cause; }
-  }
-
   function openCreator() {
     const currencies = new Set(prices.map((price) => price.currency));
     setForm({ ...blankForm, currency: currencies.size === 1 ? prices[0].currency : "" });
@@ -194,11 +188,12 @@ export function ProductsWorkspace({ onOpenInventory }: { onOpenInventory: () => 
       })}</div>}
       {navigation}
     </section>}
-    {editing && <ProductEditor key={editing.id} error={error} product={editing} categories={categories} assigned={assignments[editing.id] ?? []} images={images[editing.id] ?? []} busy={busy} close={() => { if (!busy) { setError(""); setEditing(null); } }} save={save} remove={() => void remove(editing)} removeImage={(image) => void removeImage(editing, image)} onPricingChanged={(next) => setPrices((current) => [...current.filter((item) => item.product_id !== editing.id), ...next])} />}
+    {editing && <ProductEditor key={editing.id} error={error} product={editing} categories={categories} assigned={assignments[editing.id] ?? []} images={images[editing.id] ?? []} busy={busy} close={() => { if (!busy) { setError(""); setEditing(null); } }} save={save} remove={() => void remove(editing)} onPricingChanged={(next) => setPrices((current) => [...current.filter((item) => item.product_id !== editing.id), ...next])} />}
   </div>;
 }
 
-function ProductEditor({ error, product, categories, assigned, images, busy, close, save, remove, removeImage, onPricingChanged }: { error: string; product: Product; categories: Category[]; assigned: Category[]; images: ProductImage[]; busy: string; close: () => void; save: (event: FormEvent<HTMLFormElement>) => void; remove: () => void; removeImage: (image: ProductImage) => void; onPricingChanged: (schedules: PriceSchedule[]) => void }) {
+function ProductEditor({ error, product, categories, assigned, images, busy, close, save, remove, onPricingChanged }: { error: string; product: Product; categories: Category[]; assigned: Category[]; images: ProductImage[]; busy: string; close: () => void; save: (event: FormEvent<HTMLFormElement>, photos: Photo[]) => void; remove: () => void; onPricingChanged: (schedules: PriceSchedule[]) => void }) {
+  const [photos, setPhotos] = useState<Photo[]>(images);
   const [pricing, setPricing] = useState(false);
   return <Modal title={product.name} eyebrow="PRODUCT DETAILS" close={close}>
     <div className="product-editor">
@@ -209,12 +204,11 @@ function ProductEditor({ error, product, categories, assigned, images, busy, clo
       {error && <div role="alert" className="banner error-banner">{error}</div>}
       <div hidden={!pricing}><ProductPricingEditor productId={product.id} onChanged={onPricingChanged} /></div>
       <div className="product-details-form" hidden={pricing}>
-      <form id="edit-product" className="entry-grid" onSubmit={save}>
+      <form id="edit-product" className="entry-grid" onSubmit={event => save(event, photos)}>
       <label className="wide">Product name<input name="name" required maxLength={255} pattern=".*\S.*" defaultValue={product.name} /></label>
       <PharmacyFields product={product} categories={categories} categoryId={assigned[0]?.id} />
       <label className="wide">Description<textarea name="description" defaultValue={product.description ?? ""} /></label>
-      <label className="wide image-picker"><span>Add another image</span><input name="image" type="file" accept="image/jpeg,image/png,image/webp" /></label>
-      {images.length > 0 && <div className="wide image-manager">{images.map((image) => <figure key={image.id}><img src={mediaDisplayUrl(image.url)} alt={image.alt_text ?? product.name} /><figcaption>{image.alt_text || "Product image"}</figcaption><button className="danger-button" type="button" onClick={() => removeImage(image)}>Remove</button></figure>)}</div>}
+      <ProductPhotos photos={photos} onChange={setPhotos} busy={!!busy} />
       <ProductReturnPolicy productId={product.id} />
       <label className="batch-check"><input name="published" type="checkbox" defaultChecked={product.published} /> Published</label>
       </form>
@@ -229,4 +223,3 @@ function ProductEditor({ error, product, categories, assigned, images, busy, clo
 }
 
 function message(cause: unknown): string { return cause instanceof Error ? cause.message : "Product operation failed"; }
-async function cleanImage(image: ProductImage): Promise<void> { const id = mediaAssetId(image.url); if (id) await deleteUploadedImage(id).catch(() => undefined); }

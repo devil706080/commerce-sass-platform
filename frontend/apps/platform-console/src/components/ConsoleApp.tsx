@@ -1,5 +1,6 @@
 "use client";
 
+import PrescriptionSettings from "./PrescriptionSettings";
 import Keycloak from "keycloak-js";
 import { FormEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
@@ -109,6 +110,7 @@ export default function ConsoleApp() {
   const [view, setView] = useState<"tenants" | "provisioning" | "domains">("tenants");
   const [jobs, setJobs] = useState<ProvisioningJob[]>([]);
   const [serviceDatabases, setServiceDatabases] = useState<ServiceDatabase[]>([]);
+  const [settingsRefresh, setSettingsRefresh] = useState(0);
   const [selectedProvisionTenant, setSelectedProvisionTenant] = useState<string | null>(null);
   const [selectedDomainTenant, setSelectedDomainTenant] = useState<string | null>(null);
   const [domains, setDomains] = useState<TenantDomain[]>([]);
@@ -163,6 +165,7 @@ export default function ConsoleApp() {
     const target = tenantId ?? selectedProvisionTenant ?? tenants[0]?.id;
     if (!target) return;
     setSelectedProvisionTenant(target);
+    setSettingsRefresh((value) => value + 1);
     try {
       const [jobsResponse, databasesResponse] = await Promise.all([
         request(`/api/v1/tenants/${target}/provisioning-jobs`),
@@ -465,6 +468,13 @@ export default function ConsoleApp() {
       {view === "provisioning" && <section className="registry-card provisioning-dashboard">
         <div className="registry-toolbar"><label className="tenant-selector">Tenant<select value={selectedProvisionTenant ?? ""} onChange={(event) => void loadProvisioning(event.target.value)}><option value="" disabled>Select tenant</option>{tenants.map((tenant) => <option key={tenant.id} value={tenant.id}>{tenant.display_name}</option>)}</select></label></div>
         <div className="provisioning-summary"><strong>{tenants.find((tenant) => tenant.id === selectedProvisionTenant)?.display_name ?? "Select a tenant"}</strong><span>{serviceDatabases.length} schema records</span>{selectedProvisionTenant && tenants.find((tenant) => tenant.id === selectedProvisionTenant)?.status === "PROVISIONING" && <button className="primary-button compact" title={jobs.every((job) => job.status === "INFRASTRUCTURE_READY") ? "Check activation readiness" : "Wait for every provisioning job to complete"} disabled={!jobs.length || !jobs.every((job) => job.status === "INFRASTRUCTURE_READY")} onClick={() => void activateTenant()}>Activate when ready</button>}</div>
+        {selectedProvisionTenant && (
+          <PrescriptionSettings
+            key={selectedProvisionTenant + ":" + settingsRefresh}
+            tenantId={selectedProvisionTenant}
+            request={request}
+          />
+        )}
         <div className="job-list">{jobs.map((job) => <article className="job-card" key={job.id}><div><strong>{provisioningServiceName(job.service_key)}</strong><small>Attempt {job.attempt_count}</small></div><StatusPill status={job.status === "INFRASTRUCTURE_READY" ? "PROVISIONING" : job.status === "FAILED" ? "FAILED" : "PROVISIONING"}/><span className="job-state">{job.status === "INFRASTRUCTURE_READY" ? serviceDatabases.find((item) => item.service_key === job.service_key)?.schema_name ?? "Schema ready" : job.error_code ?? job.status}</span>{job.status === "FAILED" && <button className="secondary-button compact" onClick={() => void retryJob(job)}>Retry</button>}</article>)}{jobs.length === 0 && <div className="empty-state"><h3>No provisioning jobs</h3><p>Select a tenant and start provisioning from the Tenants view.</p></div>}</div>
       </section>}
 

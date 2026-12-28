@@ -82,9 +82,13 @@ export function formatMoney(cents: number, currency = "INR", compact = false): s
   }).format(cents / 100);
 }
 
-export async function getProductImages(id: string): Promise<{ url: string }[]> {
+export const mediaReference = /^\/api\/v1\/media\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/content$/i;
+
+type ProductPhoto = { id: string; url: string; alt_text: string | null };
+
+export async function getProductImages(id: string): Promise<ProductPhoto[]> {
   if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) {
     throw new Error("Product not found");
   }
-  return request<{ url: string }[]>(`/api/v1/store/products/${id}/images`, true);
+  return request<ProductPhoto[]>(`/api/v1/store/products/${id}/images`, true);
 }

@@ -6,7 +6,7 @@ files are routed from a short-lived signed tenant context; browser-selected tena
 
 ## Bounded context and data ownership
 
-Tenant media metadata, upload authorization and asset references. One media metadata database per tenant.
+Tenant media metadata, upload authorization and asset references. Media owns its schema within each tenant database.
 
 ## Initial capability scope
 
@@ -29,36 +29,84 @@ never selects a tenant. File resolution must stay inside that tenant's storage d
 Existing admin upload, deletion and content endpoints require staff identity AND
 `channel=tenant_admin`; a storefront context cannot authorize them. Main only composes the app;
 HTTP routes/dependencies live in `api/routes.py`, with upload and file lookup in `MediaService`.
-No schema migration or new credentials are required. Storefront card/image integration remains
-the next independent app increment; this endpoint alone does not alter customer pages.
+No schema migration or new credentials are required. Product galleries use this endpoint through the storefront server.
 
 Tests run with `uv sync --locked --group dev` then `uv run pytest tests -q`. The tests use
 temporary decoded WebP files and tenant-scoped repository doubles; live verification additionally
 uses existing service runtime roles through the deployed APIs without modifying business data.
 
-## Required independent structure when this service is approved
+## Local sample exercise
 
-```text
-media/
-├── README.md
-├── pyproject.toml
-├── uv.lock
-├── Dockerfile
-├── migrations/
-src/media/         Service package
-    api/           HTTP routes and request dependencies
-    config/        Runtime settings
-    core/          JWT verification and authorization
-    repositories/  PostgreSQL access
-    services/      Application workflows
-    main.py        FastAPI startup
-tests/             Service and security tests
-```
+For a single local tenant, set MEDIA_SAMPLE_TENANT_ID in the local environment
+to the tenant UUID and leave MEDIA_PRIVATE_DOCUMENTS_ENABLED=false.
+Recreate Media and request access for the tenant in Provisioning. The signed
+Media context must contain prescription_requested=true on a verified
+*.localhost hostname. This does not set real clearance. The two modes are
+mutually exclusive. Sample mode has no file routes, migration dependency or
+checkout effects. The empty POST to /api/v1/customers/me/documents/submissions/sample
+uses a UUID idempotency key. Only active tenant admins and owners can decide
+on the synthetic queue. It holds up to 500 items in one local process and
+resets when Media restarts. Removing the environment setting and recreating
+Media disables the exercise.
+
+## Private customer documents (disabled by default)
+
+This is a storage boundary for synthetic testing. It does not implement pharmacist
+review, regulatory eligibility, retention rules, or purchase authorization.
+Keep MEDIA_PRIVATE_DOCUMENTS_ENABLED=false for live tenant data until those
+requirements and private storage controls are approved and verified.
+
+Upload, read and delete require the signed storefront media-api context to contain
+the JSON boolean `prescription_management: true` and a matching Identity membership.
+Missing or incorrect entitlement returns 404 before contacting Identity. After
+withdrawal, previously issued contexts can remain valid for up to 60 seconds.
+Product image routes do not depend on this setting.
+
+For a disposable provisioned test tenant, run the Media-owned migration with the
+tenant UUID and Media secret reference UUID (without the .json suffix).
+
+    python -m media.migrations.documents TENANT_UUID MEDIA_SECRET_UUID
+
+The runner applies Media 002 and 003. It creates private_documents in the provisioned Media schema. Public
+product images continue to use assets. Private files reside in a separate private
+subdirectory under the tenant storage root. The product route accepts only the
+canonical file name derived from the product asset ID. No original filename or
+document URL is persisted for private uploads.
+
+Only POST /api/v1/customers/me/documents/submissions explicitly submits a new
+image for review. GET on the same route lists the owner's status history.
+GET /api/v1/admin/prescriptions lists pending items, GET /{id}/content previews
+one pending image and PUT /{id}/APPROVED or /{id}/REJECTED records one final
+decision with membership ID and time. Both lists use page numbers starting at 1.
+Staff require matching tenant_admin contexts for media-api and identity-api,
+and active TENANT_ADMIN membership from Identity. Review decisions have no
+checkout effect. Submitted files cannot be deleted through the generic route.
+
+For synthetic tests, configure IDENTITY_API_INTERNAL_URL, MEDIA_OIDC_ISSUER and the
+existing internal signing and database settings. Only enable the routes after
+migration. The trusted storefront server must obtain two signed contexts for the
+same verified hostname and tenant. Pass the media-api context in X-Tenant-Context,
+identity-storefront-api in X-Identity-Context and the customer's Identity bearer
+token in Authorization. The Identity customers/me endpoint verifies the customer.
+MEDIA_OIDC_ISSUER must match the Identity issuer. Never expose contexts to browsers.
+
+- POST /api/v1/customers/me/documents accepts raw JPEG, PNG or WebP bytes with an
+  Idempotency-Key UUID per logical upload. A repeated key returns the first ID.
+- GET /api/v1/customers/me/documents/{id}/content returns only the owner's WebP.
+- DELETE /api/v1/customers/me/documents/{id} removes the owner record and file.
+
+Exclude credentials, bodies and document IDs from ingress logs. Local storage
+is for testing only. File operations and PostgreSQL do not share a transaction.
+Recovery from process interruption, storage encryption, lifecycle enforcement,
+access auditing and approved reviewer scope are outstanding before real use.
+
+Run python -m pytest tests -q with MEDIA_TEST_DATABASE_URL pointing only to an
+isolated disposable cluster with database and role creation privileges.
 
 ## Rules
 
 - This service owns its database schema, migrations, repositories, database credentials and runtime package.
-- Provision one dedicated logical database for each tenant served by this service.
+- Use the provisioned tenant database and service-specific schema and roles.
 - Do not query another service's database or import its domain/ORM/repository code.
 - Use versioned HTTP APIs or versioned events for cross-service communication.
 - Enforce trusted tenant context, authorization, idempotency and safe logs.

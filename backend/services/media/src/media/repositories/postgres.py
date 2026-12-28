@@ -9,14 +9,16 @@ def _schema(value: str) -> str:
     return f'"{value}"'
 
 
-class MediaRepository:
+class TenantRepository:
     def __init__(self, settings: Settings):
         self.settings, self.schema = settings, _schema(settings.schema)
 
     def _connect(self):
         if not self.settings.database_url: raise HTTPException(503, "Media database is not configured")
-        return psycopg.connect(self.settings.database_url)
+        return psycopg.connect(self.settings.database_url, options="-c statement_timeout=5000 -c lock_timeout=2000")
 
+
+class MediaRepository(TenantRepository):
     def create(self, asset_id: UUID, filename: str, size: int, width: int, height: int, key: str) -> None:
         with self._connect() as db:
             db.execute(f"INSERT INTO {self.schema}.assets(id,original_filename,content_type,byte_size,width,height,storage_key) VALUES(%s,%s,'image/webp',%s,%s,%s,%s)", (asset_id, filename, size, width, height, key)); db.commit()

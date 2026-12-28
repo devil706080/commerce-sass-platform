@@ -214,11 +214,6 @@ html:has(.modal-backdrop[open]) { overflow: hidden; overscroll-behavior: none; }
 .close-button { width: 38px; height: 38px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); background: #fff; font-weight: 800; }
 .editor-form { grid-template-columns: repeat(3, 1fr); }
 .editor-actions { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr auto auto; gap: 9px; align-items: center; margin-top: 8px; }
-.image-manager { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-.image-manager figure { margin: 0; padding: 10px; border: 1px solid var(--line); border-radius: 12px; }
-.image-manager img { width: 100%; height: 125px; object-fit: cover; border-radius: 8px; }
-.image-manager figcaption { overflow: hidden; margin: 7px 0; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-.image-manager button { width: 100%; }
 
 @media (max-width: 1100px) {
   .product-admin-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -236,7 +231,6 @@ html:has(.modal-backdrop[open]) { overflow: hidden; overscroll-behavior: none; }
   .sidebar-coming-soon { display: none; }
   .product-admin-grid,
   .editor-form,
-  .image-manager,
   .form-pair { grid-template-columns: 1fr; }
   .modal-backdrop { padding: 10px; }
   .editor-panel { padding: 20px; }

@@ -1,0 +1,6 @@
+.queue { max-width: 56rem; }
+.row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 12px 0; }
+.queue article { border-top: 1px solid var(--line, #dae3ed); }
+.queue button { border-radius: 10px; padding: 10px 16px; border: 1px solid currentColor; color: var(--primary, inherit); background: white; cursor: pointer; }
+.queue button:disabled { opacity: .5; }
+.preview { display: block; max-width: 100%; margin: 12px auto; }

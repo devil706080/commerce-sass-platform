@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import Annotated
 from uuid import UUID
 
@@ -15,6 +16,10 @@ def content_response(media: MediaService, asset_id: UUID) -> FileResponse:
         path, content_type = media.content(asset_id)
     except LookupError:
         raise HTTPException(404, "Media asset not found") from None
+    return file_response(path, content_type)
+
+
+def file_response(path: Path, content_type: str) -> FileResponse:
     return FileResponse(
         path,
         media_type=content_type,

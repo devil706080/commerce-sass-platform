@@ -76,3 +76,17 @@ src/
   features/     Dashboard, catalogue, inventory, authentication and tenant branding
   lib/          Typed API clients and Keycloak integration
 ```
+
+## Product photos
+
+Choose up to six JPEG, PNG or WebP files (5 MB each) in Create or Manage.
+The first photo is primary. Reorder, replace or remove photos before saving.
+Cancel discards the staged selection. The editor checks the original image list
+before mutation and writes positions using Catalogue sort_order. Media owns bytes.
+The limit is enforced in the UI. Existing APIs persist individual operations,
+so concurrent saves are not atomic. After a partial failure, reopen Manage to
+verify saved images before retrying. A creation upload failure leaves a draft.
+
+## Prescription submissions
+
+Prescriptions lists pending submissions for active TENANT_ADMIN members only. Reviewers can preview one pending image and record a final approval or rejection. Refresh to see incoming submissions. Requires Media 003, private routes and signed tenant clearance. Disabled by default. Decisions do not authorize checkout.

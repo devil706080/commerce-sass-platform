@@ -14,6 +14,9 @@ export async function tenantProxy(request: NextRequest, context: { params: Promi
   if (service === "orders" && path.slice(0, 4).join("/") !== "api/v1/admin/orders") {
     return Response.json({ detail: "Route unavailable" }, { status: 404 });
   }
+  if (path.some(segment => segment === "." || segment === "..")) {
+    return Response.json({ detail: "Invalid path" }, { status: 400 });
+  }
   const target = services[service as keyof typeof services];
   const controlPlane = process.env.CONTROL_PLANE_INTERNAL_URL;
   const brokerToken = process.env.TENANT_CONTEXT_BROKER_TOKEN;
@@ -46,6 +49,9 @@ export async function tenantProxy(request: NextRequest, context: { params: Promi
     );
     if (!identityContextResponse.ok) return Response.json({ detail: "Tenant membership is unavailable" }, { status: 403 });
     const identityContext = await identityContextResponse.json() as { token: string };
+    if (service === "media" && path.slice(0, 4).join("/") === "api/v1/admin/prescriptions") {
+      headers.set("X-Identity-Context", identityContext.token);
+    }
     const membership = await fetch(`${services.identity.url}/api/v1/me`, {
       headers: { Authorization: authorization, "X-Tenant-Context": identityContext.token },
       cache: "no-store",
@@ -57,6 +63,6 @@ export async function tenantProxy(request: NextRequest, context: { params: Promi
   headers.set("x-tenant-context", issued.token);
   const body = ["GET", "HEAD"].includes(request.method) ? undefined : await request.arrayBuffer();
   const response = await fetch(targetUrl, { method: request.method, headers, body, cache: "no-store" });
-  return new Response(response.body, { status: response.status, headers: { "content-type": response.headers.get("content-type") ?? "application/json" } });
+  return new Response(response.body, { status: response.status, headers: { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "content-type": response.headers.get("content-type") ?? "application/json" } });
 }
 

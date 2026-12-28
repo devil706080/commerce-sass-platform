@@ -65,3 +65,15 @@ continue via Catalogue. Clear the manufacturer filter to use that fallback.
 Run node --test tests/*.test.cjs and the typecheck script in this directory.
 Before high traffic rollout, measure Catalogue calls per page and add a batch
 published-product lookup if required. Search changes follow worker polling.
+
+## Product photo gallery
+
+Cards request the first supported Media photo in Catalogue order. Detail pages
+select a photo using /api/products/{id}/image?image={catalogueImageId}.
+The image route checks the published product's links on each request and
+streams only tenant-scoped WebP content. Select thumbnails or use the arrow
+keys to change photos. Open Zoom for full view, 2x and Fit. Escape closes it.
+
+## Prescription submissions
+
+Account > My prescriptions is available only after an authenticated customer history request succeeds. Submission requires explicit sharing. The page shows decisions on refresh. Requires Media 003, private routes and signed tenant clearance. Disabled by default. Decisions do not authorize checkout.

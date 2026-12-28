@@ -26,3 +26,7 @@ selected by default during tenant provisioning; the separate Tenant Admin applic
 the verified Keycloak subject to the pending owner membership.
 
 Keycloak runs in development mode for localhost only. MFA, granular admin/support roles, production TLS, server-managed browser sessions, rate limiting and production identity-provider configuration remain required before production use.
+
+In Provisioning, select a tenant to view its prescription preference (requires
+Control Plane 022). Operators can request access for an active tenant or withdraw
+a request. These actions only record a preference. Clearance is independent.

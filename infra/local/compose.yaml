@@ -289,8 +289,11 @@ services:
     build:
       context: ../../backend/services/media
     environment:
-      MEDIA_DB_HOST: postgres
-      MEDIA_DB_PORT: 5432
+      MEDIA_DB_HOST: ${MEDIA_DB_HOST:-postgres}
+      MEDIA_DB_PORT: ${MEDIA_DB_PORT:-5432}
+      MEDIA_SAMPLE_TENANT_ID: ${MEDIA_SAMPLE_TENANT_ID:-}
+      MEDIA_PRIVATE_DOCUMENTS_ENABLED: ${MEDIA_PRIVATE_DOCUMENTS_ENABLED:-false}
+      IDENTITY_API_INTERNAL_URL: ${IDENTITY_API_INTERNAL_URL:-http://identity-access:8030}
       MEDIA_SCHEMA: medfx
       MEDIA_STORAGE_ROOT: /var/lib/commerce-media
       MEDIA_OIDC_ISSUER: http://localhost:8080/realms/platform-local

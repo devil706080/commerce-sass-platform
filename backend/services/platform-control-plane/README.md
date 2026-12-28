@@ -142,3 +142,15 @@ those records are stored in `platform_control`.
 
 ## Required tests
 See `docs/agent-prompts/PHASE_1B_PLATFORM_CONTROL_PLANE.md` for full entry, exit, failure-injection and tenant-isolation criteria.
+
+### Prescription preferences
+
+Apply Alembic 022 before deploying the updated broker. Operators can read and update
+`/api/v1/tenants/{tenant_id}/prescriptions` with GET and PUT. Send `requested` and
+the last read `revision`. Refresh on conflict. Changes are audited. Both flags default
+to false. The runtime role cannot grant clearance. There is no clearance workflow yet.
+The signed Media, Catalogue and Checkout contexts carry the effective preference for
+active tenants. It grants no document access or permission to sell restricted items.
+
+Only the Media context additionally receives `prescription_requested` for the
+local sample exercise. This flag is never proof of clearance.

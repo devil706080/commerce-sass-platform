@@ -74,8 +74,9 @@ Online payment, reviews, wishlist, and advanced analytics are outside the seven-
 | --- | --- | --- |
 | My Orders and customer tracking | Implemented locally; browser acceptance pending | Storefront and Tenant Admin production builds passed. All 14 storefront regression tests passed. Rollback-only database checks passed in both local tenants for customer ownership, search, unshipped filtering, return/replacement conflicts and saved feedback. Signed-in browser acceptance and direct-link cross-tenant verification remain open. |
 | Product entry and storefront cards | Implemented locally, signed-in acceptance pending | Inventory 004 applied to both local tenants. New stock defaults to simple quantity. Admins can enable batch setup in Inventory. Storefront cards use bulk availability and product-only ratings. Tests passed for Inventory (21), Orders (3), Checkout (13) and Storefront (14). Verify creation and preference changes through both signed-in admin portals. |
+| Product image management and gallery | Implemented locally, signed-in multi-file save pending | Tenant Admin supports six photos, primary selection, ordering and removal. Storefront supports thumbnails and zoom. Verified component interactions at 360px and 1366px, live mobile zoom and cross-tenant denial. |
 | Medicine catalogue and search enhancements | In progress | Pharmacy fields added to Catalogue, Tenant Admin and storefront. 20 Catalogue tests and both frontend type checks passed. Advanced storefront search verified locally. Check pharmacy migration coverage during new tenant onboarding. |
-| Prescription review | Planned | Tenant staff can review private prescriptions and enforce approval for restricted items. |
+| Prescription review | Pending approved scope | Private Media document storage tested in isolation. Real uploads, staff review and restricted purchases remain disabled. |
 | Delivery and after-sales | Planned | Customers can check serviceability, track delivery and follow cancellation or return requests. |
 | Tenant-configured online payments | Planned | Verify payment confirmation, refunds and reconciliation per tenant. |
 | SaaS operational readiness | Planned | Verify staff permissions, audit history, tenant restore and concurrent workload targets. |
@@ -118,7 +119,7 @@ Online payment, reviews, wishlist, and advanced analytics are outside the seven-
 | 1 | Pharmacy catalogue | ✅ Core completed |
 | 2 | Wishlist and cart | ✅ Core completed |
 | 3 | Advanced product search and filtering | Complete locally. Search sync and storefront integrated. Verified both tenants in Chrome, 17 storefront tests passed. Sustained load testing remains under production hardening. |
-| 4 | Prescription management | Pending |
+| 4 | Prescription management | Control Plane 022 applied locally. Provisioning shows tenant requests separately from clearance. Media checks signed tenant clearance. Media 002 applied to both local tenants. Runtime privileges and cross-tenant database denial verified. Document routes disabled. Submission history and tenant admin queue tested with synthetic data. Local sample-only UI available with MEDIA_SAMPLE_TENANT_ID plus a tenant request. Sample decisions reset on Media restart. Media 003 pending local approval. Real handling and checkout remain disabled. |
 | 5 | Customer profile and saved addresses | Pending |
 | 6 | Returns, cancellations and refunds | Partial |
 | 7 | Payment service | Pending |

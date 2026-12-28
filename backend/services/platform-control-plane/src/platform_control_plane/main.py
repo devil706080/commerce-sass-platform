@@ -14,6 +14,7 @@ from platform_control_plane.api.routes import (
     domains,
     health,
     local_preview,
+    prescriptions,
     provisioning,
     readiness,
     tenant_context,
@@ -53,6 +54,7 @@ def create_app() -> FastAPI:
     app.include_router(local_preview.router)
     app.include_router(tenants.router)
     app.include_router(branding.router)
+    app.include_router(prescriptions.router)
     app.include_router(domains.router)
     app.include_router(provisioning.router)
 

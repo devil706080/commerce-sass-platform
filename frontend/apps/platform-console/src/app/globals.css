@@ -282,3 +282,18 @@ tbody tr:hover { background: #fbfcfb; }
   .verification-pill { grid-column: 2; justify-self: start; }
   .domain-card .secondary-button { grid-column: 1 / -1; }
 }
+
+.rx-settings {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 18px;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(105deg, var(--mint), white);
+}
+.rx-settings h3 { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; font-size: 14px; }
+.rx-settings h3 span { padding: 3px 9px; border-radius: 16px; color: var(--green); background: white; font-size: 11px; }
+.rx-settings p { margin: 6px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.rx-settings [role="alert"] { color: var(--coral); }

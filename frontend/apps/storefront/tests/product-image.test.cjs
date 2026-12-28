@@ -11,16 +11,22 @@ const { outputText } = ts.transpileModule(source, {
 const product = "dd9e8cf9-bd68-4ebe-9510-b01b76c953df";
 const asset = "aa63a141-b87e-4c01-aaf2-f163c414a048";
 
-async function imageRequest({ getProductImages, fetch }) {
+const catalogue = {};
+const lib = readFileSync(join(__dirname, "../src/lib/catalogue.ts"), "utf8");
+new Function("require", "exports", ts.transpileModule(lib, {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+}).outputText)(() => ({ cache: fn => fn }), catalogue);
+
+async function imageRequest({ getProductImages, fetch, query = "" }) {
   const exports = {};
   const modules = {
-    "@/lib/catalogue": { getProductImages },
+    "@/lib/catalogue": { ...catalogue, getProductImages },
     "@/lib/tenant": { mediaTenantContext: async () => "test-context" },
   };
   new Function("require", "exports", "fetch", "process", outputText)(
     (name) => modules[name], exports, fetch, { env: { MEDIA_API_INTERNAL_URL: "http://media" } },
   );
-  return exports.GET(new Request("http://store.example"), { params: Promise.resolve({ id: product }) });
+  return exports.GET(new Request("http://store.example" + query), { params: Promise.resolve({ id: product }) });
 }
 
 test("published internal reference streams WebP with private caching", async () => {
@@ -60,4 +66,28 @@ test("unexpected media types are not delivered", async () => {
   });
   assert.equal(response.status, 503);
   assert.equal(await response.text(), "");
+});
+
+test("only image links belonging to the published product can select media", async () => {
+  const second = "1bbeaf07-ac61-47e1-b999-8e6066bd3160";
+  const getProductImages = async () => [
+    { id: product, url: `/api/v1/media/${second}/content` },
+    { id: second, url: `/api/v1/media/${asset}/content` },
+  ];
+  const response = await imageRequest({ getProductImages, query: "?image=" + second,
+    fetch: async url => {
+      assert.equal(url, `http://media/api/v1/store/media/${asset}/content`);
+      return new Response("bytes", { headers: { "content-type": "image/webp" } });
+    },
+  });
+  assert.equal(response.status, 200);
+  for (const [query, status] of [
+    ["?image=" + asset, 404], ["?image=../file", 400],
+    ["?image=" + second + "&image=" + product, 400], ["?tenant=other", 400],
+  ]) {
+    const denied = await imageRequest({ getProductImages, query,
+      fetch: async () => assert.fail("Unexpected media fetch"),
+    });
+    assert.equal(denied.status, status);
+  }
 });

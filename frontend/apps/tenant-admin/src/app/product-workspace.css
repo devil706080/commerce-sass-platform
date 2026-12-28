@@ -45,8 +45,6 @@
 .new-product input:focus-visible, .product-tools :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .entry-grid .batch-check { align-self: center; min-height: 44px; }
 .new-product input[type=checkbox] { width: 1rem; height: 1rem; }
-.new-product .photo-input input { border-style: dashed; background: var(--brand-surface); }
-.photo-input input::file-selector-button { border: none; padding: .5rem .75rem; border-radius: .45rem; color: white; background: var(--brand-dark); cursor: pointer; }
 .new-product details { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: 1rem; }
 .new-product summary { cursor: pointer; color: var(--brand-dark); font-size: .92rem; font-weight: 600; }
 .product-preview { position: sticky; top: 1rem; overflow-wrap: anywhere; }
@@ -123,4 +121,36 @@
   .ingredient-row label:last-child { grid-column: auto; }
   .product-footer button { padding-inline: .7rem; min-height: 44px; }
   .product-editor .product-tabs button { font-size: .8rem; padding-inline: .35rem; }
+}
+
+.photo-manager { min-width:0; margin:0; padding:0; border:0 }
+.photo-manager legend { padding:0; margin-bottom:.25rem; font-weight:600 }
+.photo-manager legend span { margin-left:.5rem; font-size:.8rem; color:var(--brand-dark) }
+.photo-manager small { color:var(--muted); line-height:1.5 }
+.photo-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,9rem),1fr)); gap:.75rem; margin-top:.75rem }
+.photo-tile, .photo-manager .photo-add {
+  min-width:0; padding:.5rem; border:1px solid var(--line); border-radius:.85rem;
+  display:grid; gap:.4rem; background:white;
+}
+.photo-tile img { display:block; width:100%; height:7rem; object-fit:contain; border-radius:.55rem }
+.photo-tile:has([aria-pressed=true]) { border-color:var(--brand) }
+.photo-tile button { min-height:2.4rem; border:0; background:var(--brand-surface); color:var(--brand-dark); border-radius:.5rem; cursor:pointer }
+.photo-tile .photo-primary { font-size:.8rem; font-weight:600; padding:.25rem }
+.photo-tile .photo-primary:disabled { color:white; background:var(--brand-dark); opacity:1; cursor:default }
+.photo-controls { display:grid; grid-template-columns:repeat(3,1fr); gap:.25rem }
+.photo-controls button { font-size:1.1rem; padding:0 }
+.photo-controls button:disabled { opacity:.4; cursor:default }
+.photo-controls button:last-child { color:#ad2525; background:#fff3f2 }
+.photo-manager .photo-add {
+  position:relative; min-height:7.5rem; align-content:center; justify-items:center;
+  border:1px dashed var(--brand); color:var(--brand-dark); background:var(--brand-surface);
+}
+.photo-add span { font-size:1.6rem; line-height:1 }
+.photo-manager .photo-add input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer }
+.photo-add:focus-within { outline:2px solid var(--brand); outline-offset:2px }
+.photo-manager [role=alert] { color:#ad2525; font-size:.85rem }
+@media(max-width: 40rem) {
+  .photo-list { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem }
+  .photo-tile { padding:.3rem }
+  .photo-tile button { min-height:2.75rem }
 }

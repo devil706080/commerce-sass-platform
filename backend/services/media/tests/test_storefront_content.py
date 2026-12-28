@@ -62,7 +62,7 @@ def token(tenant, **changes):
         "channel": "storefront",
         "database_name": f"t_{tenant.hex}",
         "schema_name": "medfx",
-        "runtime_role": f"t_{tenant.hex}_rt",
+        "runtime_role": f"t_{tenant.hex}_medfx_rt",
         "secret_reference": f"local-volume://{tenant}.json",
     }
     claims.update(changes)
@@ -104,6 +104,10 @@ def test_other_tenant_cannot_read_asset_or_choose_tenant_with_header(media_app):
         ({"exp": datetime.now(UTC) - timedelta(minutes=1)}, 401),
         ({"channel": "tenant_admin"}, 403),
         ({"channel": "unsupported"}, 401),
+        ({"runtime_role": "unrelated_role"}, 401),
+        ({"database_name": "another_database"}, 401),
+        ({"schema_name": "orders"}, 401),
+        ({"hostname": ""}, 401),
         ({"tenant_id": "../../private"}, 401),
         ({"secret_reference": "local-volume://../private.json"}, 401),
     ],

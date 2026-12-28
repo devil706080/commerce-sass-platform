@@ -1,17 +1,22 @@
-import { getProductImages } from "@/lib/catalogue";
+import { getProductImages, mediaReference } from "@/lib/catalogue";
 import { mediaTenantContext } from "@/lib/tenant";
 
-const mediaReference = /^\/api\/v1\/media\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/content$/i;
 const responseHeaders = {
   "Cache-Control": "private, no-store",
   "X-Content-Type-Options": "nosniff",
 };
 
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   try {
+    const params = new URL(request.url).searchParams;
+    const image = params.get("image");
+    if (params.size && (params.size !== 1 || !image || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(image))) {
+      return new Response(null, { status: 400, headers: responseHeaders });
+    }
     const images = await getProductImages(id);
-    const asset = images.map(({ url }) => mediaReference.exec(url)?.[1]).find(Boolean);
+    const selected = image ? images.find(item => item.id === image) : images.find(item => mediaReference.test(item.url));
+    const asset = selected && mediaReference.exec(selected.url)?.[1];
     if (!asset) return new Response(null, { status: 404, headers: responseHeaders });
 
     const base = process.env.MEDIA_API_INTERNAL_URL;

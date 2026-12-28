@@ -1,4 +1,6 @@
-import { useEffect, useState, type FormEvent } from "react";
+import type { FormEvent } from "react";
+import { PhotoPreview, ProductPhotos } from "./ProductPhotos";
+import type { Photo } from "./productImages";
 import type { Category } from "@/lib/catalogue";
 import { formatPrice, minorUnits, validCurrency } from "@/lib/pricing";
 import { Icon } from "@/components/Icon";
@@ -6,13 +8,13 @@ import { PharmacyFields } from "./PharmacyFields";
 
 export type ProductForm = {
   name: string; description: string; currency: string; mrp: string; sellingPrice: string; published: boolean;
-  categoryId: string; image: File | null; openingStock: string;
+  categoryId: string; photos: Photo[]; openingStock: string;
   trackingMode: "SIMPLE" | "BATCH_EXPIRY"; lotNumber: string; manufacturedOn: string;
   expiresOn: string; lowStockThreshold: string;
 };
 export const blankForm: ProductForm = {
   name: "", description: "", currency: "", mrp: "", sellingPrice: "", published: false, categoryId: "",
-  image: null, openingStock: "0", trackingMode: "SIMPLE", lotNumber: "",
+  photos: [], openingStock: "0", trackingMode: "SIMPLE", lotNumber: "",
   manufacturedOn: "", expiresOn: "", lowStockThreshold: "5",
 };
 
@@ -28,13 +30,6 @@ type Props = {
 };
 
 export function NewProduct({ form, setForm, categories, batchEnabled, busy, submit, cancel }: Props) {
-  const [photo, setPhoto] = useState("");
-  useEffect(() => {
-    if (!form.image) { setPhoto(""); return; }
-    const url = URL.createObjectURL(form.image);
-    setPhoto(url);
-    return () => URL.revokeObjectURL(url);
-  }, [form.image]);
   const update = (patch: Partial<ProductForm>) => setForm({ ...form, ...patch });
   const batch = batchEnabled && form.trackingMode === "BATCH_EXPIRY";
   const mrp = minorUnits(form.mrp);
@@ -50,13 +45,7 @@ export function NewProduct({ form, setForm, categories, batchEnabled, busy, subm
           <label className="wide">Product name<input autoFocus required maxLength={255} value={form.name}
             onChange={e => update({ name: e.target.value })} /></label>
           <PharmacyFields categories={categories} categoryId={form.categoryId} onCategory={categoryId => update({ categoryId })} />
-          <label className="wide photo-input">Product image
-            <input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => {
-              const file = e.target.files?.[0] ?? null;
-              e.target.setCustomValidity(file && file.size > 5 * 1024 * 1024 ? "Choose an image under 5 MB." : "");
-              update({ image: file });
-            }} /><small>JPEG, PNG or WebP up to 5 MB</small>
-          </label>
+          <ProductPhotos photos={form.photos} onChange={photos => update({ photos })} busy={busy} />
           <label className="wide">Description (optional)<textarea rows={2} maxLength={2000} value={form.description}
             onChange={e => update({ description: e.target.value })} /></label>
         </div>
@@ -93,7 +82,7 @@ export function NewProduct({ form, setForm, categories, batchEnabled, busy, subm
     </div>
     <aside className="admin-card product-preview">
       <p className="eyebrow">Storefront preview</p>
-      <div className="preview-photo">{photo ? <img src={photo} alt="" /> : <Icon name="box" />}</div>
+      <div className="preview-photo">{form.photos[0] ? <PhotoPreview photo={form.photos[0]} /> : <Icon name="box" />}</div>
       <h2>{form.name || "Product name"}</h2>
       <small>{categories.find(c => c.id === form.categoryId)?.name}</small>
       <p>{price !== null && <strong>{money(price)}</strong>} {discounted && <del>{money(mrp)}</del>}</p>
