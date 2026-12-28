@@ -1,13 +1,15 @@
 import { ProductBadges } from "@/components/ProductCard";
-import { ProductReviews } from "@/components/ProductReviews";
+import { getProductReviews, ProductReviews } from "@/components/ProductReviews";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Icon } from "@/components/Icon";
+import { productAvailability } from "@/components/ProductGrid";
 import { ProductImage } from "@/components/ProductImage";
-import { AddToCart } from "@/components/CartActions";
+import { AddToCart, SaveProduct } from "@/components/CartActions";
 import { formatMoney, getProduct } from "@/lib/catalogue";
 import { priceForProduct, PricingUnavailableError } from "@/lib/pricing";
+
+import "./product-detail.css";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   try { const product = await getProduct((await params).id); return { title: product.name, description: product.description || "Published product details" }; }
@@ -28,36 +30,69 @@ export default async function ProductDetailPage({ params, searchParams }: { para
   let product;
   try { product = await getProduct((await params).id); }
   catch (error) { if (error instanceof Error && error.message === "Product not found") notFound(); throw error; }
-  const details = [
-    ["Manufacturer", product.manufacturer],
-    ["Active ingredients", product.ingredients?.map(item => item.name + " " + item.strength).join(" / ") || product.composition],
-    ["Strength", product.ingredients?.length ? null : product.strength],
-    ["Estimated delivery", product.delivery_days ? product.delivery_days + (product.delivery_days === 1 ? " day" : " days") : null],
-    ["Medicine form", product.dosage_form],
-    ["Pack size", product.pack_size],
-  ].filter(([, value]) => value);
-  let price = null;
-  try { price = await priceForProduct(product); }
-  catch (error) { if (!(error instanceof PricingUnavailableError)) throw error; }
+  const [price, stock, reviews] = await Promise.all([
+    priceForProduct(product).catch(error => {
+      if (error instanceof PricingUnavailableError) return null;
+      throw error;
+    }),
+    productAvailability(new URLSearchParams({ product_id: product.id })),
+    getProductReviews(product.id, query),
+  ]);
+  const available = stock?.[product.id];
+  const shopping = process.env.STOREFRONT_CART_ENABLED === "true" && !!price && !product.prescription_required;
+  const label = [product.manufacturer, product.dosage_form, product.pack_size].filter(Boolean).join(" \u00b7 ");
+  const ingredients = product.ingredients?.length ? product.ingredients :
+    product.composition || product.strength ? [{ name: product.composition, strength: product.strength }] : [];
+
   return (
     <div className="product-page shell">
       {fromOrders !== undefined && <Link className="checkout-edit" href={`/orders?${orderQuery}`}>Back to my orders</Link>}
       <nav className="breadcrumbs" aria-label="Breadcrumb"><Link href="/">Home</Link><span>/</span><Link href="/products">Catalogue</Link><span>/</span><span>{product.name}</span></nav>
       <div className="product-detail">
-        <div className="product-detail-art"><ProductImage id={product.id} name={product.name} medicine={product.product_type === "medicine"} eager /></div>
+        <div className="product-detail-art">
+          <ProductImage id={product.id} name={product.name} medicine={product.product_type === "medicine"} eager />
+          {shopping && <SaveProduct productId={product.id} name={product.name} />}
+        </div>
         <div className="product-detail-copy">
-          <h1>{product.name}</h1>
           <ProductBadges product={product} offer={price?.offer_label} />
-          {details.length > 0 && <dl className="medicine-details">
-            {details.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
-          </dl>}
-          <p className="detail-description">{product.description || "Additional product information has not been published yet."}</p>
-          <div className="detail-price">{price ? <><div className="price-line"><strong>{formatMoney(price.selling_price_minor, price.currency)}</strong>{price.savings_minor > 0 && <del>{formatMoney(price.mrp_minor, price.currency)}</del>}{price.discount_percent > 0 && <span className="discount-inline">{price.discount_percent}% off</span>}</div>{price.savings_minor > 0 && <span>You save {formatMoney(price.savings_minor, price.currency)}</span>}<span>Inclusive of applicable taxes</span></> : <><strong>Price unavailable</strong><span>Pricing is being prepared by this store.</span></>}</div>
-          {!product.prescription_required && price && process.env.STOREFRONT_CART_ENABLED === "true" && <AddToCart productId={product.id} />}
-          <div className="detail-actions"><Link href="/products" className="button button-primary">Continue shopping</Link><Link href="/login" className="button button-secondary"><Icon name="user" /> Sign in</Link></div>
+          <div>
+            <h1>{product.name}</h1>
+            {label && <p className="detail-meta">{label}</p>}
+          </div>
+          {reviews && reviews.count > 0 && reviews.average != null &&
+            <a className="card-reviews" href="#reviews">
+              <span aria-label={reviews.average + " out of 5 stars"}>{reviews.average.toFixed(1)} &#9733;</span>
+              {reviews.count.toLocaleString()} verified {reviews.count === 1 ? "review" : "reviews"}
+            </a>}
+          <div className="detail-price">
+            {price ? <>
+              <div className="price-line">
+                <strong>{formatMoney(price.selling_price_minor, price.currency, true)}</strong>
+                {price.savings_minor > 0 && <del>MRP {formatMoney(price.mrp_minor, price.currency, true)}</del>}
+                {price.discount_percent > 0 && <span className="discount-inline">{price.discount_percent}% off</span>}
+              </div>
+              <small>{price.savings_minor > 0 && <b>You save {formatMoney(price.savings_minor, price.currency, true)} &middot; </b>}
+                Inclusive of applicable taxes</small>
+            </> : <strong>Price unavailable</strong>}
+          </div>
+          {available !== undefined && <p className={available ? "stock-note" : "stock-note unavailable"}>
+            {available ? "In stock" : "Out of stock"}
+            {available && product.delivery_days && <> &middot; Delivery in {product.delivery_days} {product.delivery_days === 1 ? "day" : "days"}</>}
+          </p>}
+          {shopping && available !== false && <AddToCart key={product.id} productId={product.id} selectable />}
+          <Link className="detail-back" href="/products">&larr; Continue shopping</Link>
         </div>
       </div>
-      <ProductReviews productId={product.id} query={query}/>
+      {(product.description || ingredients.length > 0) && <section className="detail-about">
+        <h2>Product information</h2>
+        {product.description && <p>{product.description}</p>}
+        {ingredients.length > 0 && <dl>
+          {ingredients.map((item, index) => <div key={index}>
+            <dt>{item.name || "Strength"}</dt><dd>{item.strength}</dd>
+          </div>)}
+        </dl>}
+      </section>}
+      <ProductReviews data={reviews} query={query} />
     </div>
   );
 }

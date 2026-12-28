@@ -124,14 +124,15 @@ export function SaveProduct({ productId, name }: { productId: string; name: stri
   </>;
 }
 
-export function AddToCart({ productId }: { productId: string }) {
+export function AddToCart({ productId, selectable = false }: { productId: string; selectable?: boolean }) {
+  const [quantity, setQuantity] = useState(1);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState("");
   const { mutate, busy } = useStoreCart();
   async function add() {
     setSaving(true); setStatus("");
     try {
-      await mutate("/lines", "POST", { product_id: productId, quantity: 1 });
+      await mutate("/lines", "POST", { product_id: productId, quantity });
       setStatus("Added to cart");
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "Could not add product");
@@ -139,7 +140,14 @@ export function AddToCart({ productId }: { productId: string }) {
       setSaving(false);
     }
   }
-  return <div className="cart-action">
+  return <div className={selectable ? "cart-action detail-buy" : "cart-action"}>
+    {selectable && <div className="cart-stepper" role="group" aria-label="Quantity">
+      <button type="button" aria-label="Decrease quantity" disabled={busy || quantity <= 1}
+        onClick={() => setQuantity(quantity - 1)}>&minus;</button>
+      <output>{quantity}</output>
+      <button type="button" aria-label="Increase quantity" disabled={busy || quantity >= 1000}
+        onClick={() => setQuantity(quantity + 1)}>+</button>
+    </div>}
     <button type="button" className="product-action" disabled={busy || saving} onClick={add}>
       <Icon name="cart" />{saving ? "Adding…" : "Add to cart"}
     </button>

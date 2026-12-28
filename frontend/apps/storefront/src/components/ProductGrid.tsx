@@ -20,6 +20,10 @@ async function read<T>(base: string | undefined, path: string, params: URLSearch
   }
 }
 
+export function productAvailability(params: URLSearchParams) {
+  return read<Record<string, boolean>>(process.env.INVENTORY_API_INTERNAL_URL, "/api/v1/store/availability", params, inventoryTenantContext);
+}
+
 export async function ProductGrid({ products, prices, catalogue = false }: {
   products: CatalogueProduct[];
   prices: Map<string, ProductPrice>;
@@ -28,7 +32,7 @@ export async function ProductGrid({ products, prices, catalogue = false }: {
   const params = new URLSearchParams();
   for (const product of products) params.append("product_id", product.id);
   const [stock, ratings] = await Promise.all([
-    read<Record<string, boolean>>(process.env.INVENTORY_API_INTERNAL_URL, "/api/v1/store/availability", params, inventoryTenantContext),
+    productAvailability(params),
     read<ReviewSummary[]>(process.env.CHECKOUT_API_INTERNAL_URL, "/api/v1/products/review-summaries", params, checkoutTenantContext),
   ]);
   const reviews = new Map(ratings?.map(review => [review.product_id, review]));
