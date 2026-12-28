@@ -1,3 +1,4 @@
+import { ProductSearch } from "@/components/ProductSearch";
 import { CartLinks } from "./CartActions";
 import { AccountMenu } from "./AccountMenu";
 import Link from "next/link";
@@ -18,11 +19,7 @@ export function Header({ brand, categories }: { brand: TenantBrand; categories: 
           <span>{brand.name}</span>
         </Link>
         <div className="delivery"><Icon name="location" /><span>Verified storefront<small>{brand.hostname}</small></span></div>
-        <form className="header-search" action="/products" role="search">
-          <label className="sr-only" htmlFor="header-search">Search products</label>
-          <input id="header-search" name="q" maxLength={100} placeholder="Search medicines and health essentials" />
-          <button type="submit" aria-label="Search"><Icon name="search" /></button>
-        </form>
+        <ProductSearch variant="header" />
         <nav className="header-actions" aria-label="Customer actions">
           <AccountMenu />
           {process.env.STOREFRONT_CART_ENABLED === "true" && <CartLinks />}

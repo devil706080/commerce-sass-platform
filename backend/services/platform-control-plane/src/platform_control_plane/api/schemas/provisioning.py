@@ -13,6 +13,7 @@ ServiceKey = Literal[
     "pricing",
     "orders",
     "checkout",
+    "search",
 ]
 
 

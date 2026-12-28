@@ -12,11 +12,11 @@ function apiBase(): string {
   return value.replace(/\/$/, "");
 }
 
-const cachedRequest = cache(async (path: string, productLookup: boolean): Promise<unknown> => {
+const cachedRequest = cache(async (path: string, productLookup: boolean, context?: string): Promise<unknown> => {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 5000);
   try {
-    const tenantContext = await catalogueTenantContext();
+    const tenantContext = context ?? await catalogueTenantContext();
     const response = await fetch(`${apiBase()}${path}`, {
       headers: {
         Accept: "application/json",
@@ -51,10 +51,11 @@ export async function listProducts(
   search?: string,
   limit = 20,
   category?: string,
+  offset = 0,
 ): Promise<CatalogueProduct[]> {
   const params = new URLSearchParams({
     limit: String(Math.min(Math.max(limit, 1), 100)),
-    offset: "0",
+    offset: String(offset),
   });
   if (search?.trim()) params.set("search", search.trim().slice(0, 100));
   if (category && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(category)) {
@@ -67,12 +68,9 @@ export async function listCategories(): Promise<CatalogueCategory[]> {
   return request<CatalogueCategory[]>("/api/v1/store/categories");
 }
 
-export async function getProduct(id: string): Promise<CatalogueProduct> {
+export async function getProduct(id: string, context?: string): Promise<CatalogueProduct> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error("Product not found");
-  return request<CatalogueProduct>(
-    `/api/v1/store/products/${encodeURIComponent(id)}`,
-    true,
-  );
+  return await cachedRequest(`/api/v1/store/products/${encodeURIComponent(id)}`, true, context) as CatalogueProduct;
 }
 
 export function formatMoney(cents: number, currency = "INR", compact = false): string {

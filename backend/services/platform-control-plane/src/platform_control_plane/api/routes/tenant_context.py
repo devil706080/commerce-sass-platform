@@ -9,20 +9,11 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from platform_control_plane.api.dependencies import get_session
+from platform_control_plane.api.schemas.provisioning import ServiceKey
 
 router = APIRouter(prefix="/_internal", include_in_schema=False)
 SessionDep = Annotated[Session, Depends(get_session)]
 
-ServiceKey = Literal[
-    "identity_access",
-    "catalogue_fixture",
-    "inventory_fixture",
-    "media_fixture",
-    "cart",
-    "pricing",
-    "orders",
-    "checkout",
-]
 ContextChannel = Literal["tenant_admin", "storefront", "checkout"]
 AUDIENCES: dict[ServiceKey, str] = {
     "identity_access": "identity-api",
@@ -33,9 +24,10 @@ AUDIENCES: dict[ServiceKey, str] = {
     "pricing": "pricing-api",
     "orders": "orders-api",
     "checkout": "checkout-api",
+    "search": "search-api",
 }
 STOREFRONT_SERVICE_KEYS: frozenset[str] = frozenset(
-    {"catalogue_fixture", "cart", "pricing", "media_fixture", "inventory_fixture", "checkout", "identity_access"}
+    {"catalogue_fixture", "cart", "pricing", "media_fixture", "inventory_fixture", "checkout", "identity_access", "search"}
 )
 
 
@@ -107,6 +99,8 @@ def issue_tenant_context(
     authorization: Annotated[str | None, Header()] = None,
     forwarded_host: Annotated[str | None, Header(alias="X-Forwarded-Host")] = None,
 ) -> TenantContextResponse:
+    if service_key == "search" and channel != "storefront":
+        raise HTTPException(status_code=403, detail="Search requires the storefront channel")
     if service_key == "orders" and channel not in {"checkout", "tenant_admin"}:
         raise HTTPException(status_code=403, detail="Invalid Orders channel")
     if channel == "checkout" and service_key not in {"cart", "orders", "inventory_fixture"}:

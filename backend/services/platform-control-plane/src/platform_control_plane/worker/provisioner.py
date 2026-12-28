@@ -17,6 +17,7 @@ SERVICE_CODES = {
     "pricing": "pricing",
     "orders": "orders",
     "checkout": "checkout",
+    "search": "search",
 }
 
 

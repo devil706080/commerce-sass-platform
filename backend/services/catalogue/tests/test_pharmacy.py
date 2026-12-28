@@ -59,7 +59,8 @@ def test_category_and_pharmacy_transaction():
         try:
             migrations = Path(__file__).parents[1] / "migrations"
             for path in sorted(migrations.glob("*.sql")):
-                db.execute(path.read_text().replace("{schema}", schema))
+                with db.transaction():
+                    db.execute(path.read_text().replace("{schema}", schema).replace("{runtime}", "CURRENT_USER"))
                 if path.name.startswith("001"):
                     db.execute(f"CREATE TABLE {schema}.categories(id uuid PRIMARY KEY,name text,slug text,description text)")
                     db.execute(f"CREATE TABLE {schema}.product_categories(product_id uuid REFERENCES {schema}.products ON DELETE CASCADE, category_id uuid REFERENCES {schema}.categories ON DELETE CASCADE, PRIMARY KEY(product_id,category_id))")

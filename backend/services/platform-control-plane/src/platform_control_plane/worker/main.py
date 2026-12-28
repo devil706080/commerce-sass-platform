@@ -58,8 +58,7 @@ def process_one(settings: WorkerSettings) -> bool:
             with control.transaction():
                 control.execute(
                     "INSERT INTO tenant_databases (id, tenant_id, database_name, owner_role, secret_reference) "
-                    "VALUES (%s, %s, %s, %s, %s) ON CONFLICT (tenant_id) DO UPDATE SET "
-                    "database_name=EXCLUDED.database_name, owner_role=EXCLUDED.owner_role, secret_reference=EXCLUDED.secret_reference, updated_at=now()",
+                    "VALUES (%s, %s, %s, %s, %s) ON CONFLICT (tenant_id) DO NOTHING",
                     (
                         uuid4(),
                         tenant_id,

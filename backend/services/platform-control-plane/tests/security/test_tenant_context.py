@@ -34,7 +34,8 @@ class Result:
 
 class TenantSession:
     def execute(self, _statement, parameters=None):
-        if parameters and parameters.get("service") == "media_fixture":
+        if parameters and parameters.get("service") in {"media_fixture", "search"}:
+            schema = "search" if parameters["service"] == "search" else "medfx"
             statement = str(_statement)
             for required in (
                 "d.verification_status='VERIFIED'",
@@ -53,8 +54,8 @@ class TenantSession:
                     "tenant_id": tenant_id,
                     "hostname": hostname,
                     "database_name": f"t_{tenant_id.hex}",
-                    "schema_name": "medfx",
-                    "runtime_role": f"t_{tenant_id.hex}_medfx_rt",
+                    "schema_name": schema,
+                    "runtime_role": f"t_{tenant_id.hex}_{schema}_rt",
                     "secret_reference": f"local-volume://{tenant_id}.json",
                     "initial_owner_email": "private-owner@example.test",
                 }
@@ -309,3 +310,27 @@ def test_storefront_media_denies_untrusted_broker_and_unmapped_hosts(hostname, b
             headers={"Authorization": f"Bearer {broker}", "X-Forwarded-Host": hostname},
         )
     assert response.status_code == expected
+
+
+def test_search_is_storefront_only_and_bound_to_verified_tenant():
+    from platform_control_plane.worker.provisioner import database_identity
+
+    url = "/_internal/tenant-context?service_key=search&channel="
+    headers = {"Authorization": f"Bearer {BROKER_TOKEN}"}
+    with TestClient(app()) as client:
+        assert client.post(url + "storefront").status_code == 401
+        for channel in ("tenant_admin", "checkout"):
+            assert client.post(url + channel, headers=headers).status_code == 403
+        headers["X-Forwarded-Host"] = "unknown.localhost"
+        assert client.post(url + "storefront", headers=headers).status_code == 404
+        for host, tenant_id in MEDIA_TENANT_IDS.items():
+            headers["X-Forwarded-Host"] = host
+            result = client.post(url + "storefront", headers=headers)
+            claims = jwt.decode(result.json()["token"], SIGNING_SECRET, algorithms=["HS256"],
+                                issuer="platform-control-plane", audience="search-api")
+            identity = database_identity(tenant_id, "search")
+            assert claims["tenant_id"] == str(tenant_id)
+            assert claims["runtime_role"] == identity.runtime_role
+            assert claims["database_name"] == identity.database_name
+            assert claims["schema_name"] == identity.schema_name
+            assert "initial_owner_email" not in claims

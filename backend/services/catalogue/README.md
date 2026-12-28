@@ -2,6 +2,39 @@
 
 **Status:** Catalogue backend increment implemented: tenant-admin JWT authorization, product/category CRUD, product-category assignments, image metadata CRUD, variant CRUD, and product price-rule CRUD in tenant-isolated `catfx` storage. Public category reads expose only categories with at least one assigned published product; category filtering uses the category slug; published product image metadata is publicly readable. Runtime DDL is owned by the service migration job; API startup does not mutate schema.
 
+## Search change feed v1
+
+Configure CATALOGUE_SEARCH_FEED_TOKEN with a dedicated random service secret of at
+least 32 characters. Missing or short secrets disable access. Keep this credential
+out of browser applications. Use private networking and TLS outside local development.
+After Catalogue 003, run for each enabled tenant with the Catalogue secret reference
+UUID (the filename without .json) supplied by trusted provisioning metadata.
+
+    python -m catalogue.migrations.search_feed TENANT_UUID SECRET_UUID
+
+Migration 004 takes a write lock for initial seeding. Schedule large backfills
+accordingly. Reapplying preserves existing revisions. The Catalogue migrator owns
+the trigger and tables. Runtime reads the feed and cannot edit its revisions directly.
+
+GET /_internal/v1/search/changes?after=0&limit=100 requires both the indexer
+Bearer token and X-Tenant-Context issued for Catalogue on the storefront channel.
+Use 1 to 250 records per page. The response has tenant_id, changes, next_revision
+and has_more. Each change has revision, product_id and product (Search ProductRecord,
+or null to remove the document). The outbox retains only the latest state per ID,
+including tombstones. It is for index convergence, not a historical audit log.
+
+Begin with an empty index at revision zero. Verify the response tenant and product
+IDs against the job. Apply changes and persist next_revision atomically in Search,
+scoped to that tenant. Ignore replayed revisions, retry failed pages from the last
+committed cursor with bounded backoff, and poll again even after has_more is false.
+Concurrent edits can move entries to later pages. Never share cursors across tenants.
+Rebuild with a fresh index after restoring a database to an earlier revision.
+
+Writes serialize revision allocation within each tenant. Monitor lock waits, backlog
+and tombstone growth. Do not purge tombstones without a consumer checkpoint policy.
+Set CATALOGUE_TEST_DATABASE_URL only for disposable PostgreSQL and optionally set
+CATALOGUE_TEST_VOLUME=100000 to exercise bulk inserts and deep pagination.
+
 ## Current API boundary
 
 - Tenant-admin JWT routes manage products, categories, image metadata, variants and current catalogue price rules.

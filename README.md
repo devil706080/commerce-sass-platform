@@ -74,7 +74,7 @@ Online payment, reviews, wishlist, and advanced analytics are outside the seven-
 | --- | --- | --- |
 | My Orders and customer tracking | Implemented locally; browser acceptance pending | Storefront and Tenant Admin production builds passed. All 14 storefront regression tests passed. Rollback-only database checks passed in both local tenants for customer ownership, search, unshipped filtering, return/replacement conflicts and saved feedback. Signed-in browser acceptance and direct-link cross-tenant verification remain open. |
 | Product entry and storefront cards | Implemented locally, signed-in acceptance pending | Inventory 004 applied to both local tenants. New stock defaults to simple quantity. Admins can enable batch setup in Inventory. Storefront cards use bulk availability and product-only ratings. Tests passed for Inventory (21), Orders (3), Checkout (13) and Storefront (14). Verify creation and preference changes through both signed-in admin portals. |
-| Medicine catalogue and search enhancements | In progress | Pharmacy fields added to Catalogue, Tenant Admin and storefront. 20 Catalogue tests and both frontend type checks passed. Migration 002, tenant onboarding verification, browser checks and advanced search remain pending. |
+| Medicine catalogue and search enhancements | In progress | Pharmacy fields added to Catalogue, Tenant Admin and storefront. 20 Catalogue tests and both frontend type checks passed. Advanced storefront search verified locally. Check pharmacy migration coverage during new tenant onboarding. |
 | Prescription review | Planned | Tenant staff can review private prescriptions and enforce approval for restricted items. |
 | Delivery and after-sales | Planned | Customers can check serviceability, track delivery and follow cancellation or return requests. |
 | Tenant-configured online payments | Planned | Verify payment confirmation, refunds and reconciliation per tenant. |
@@ -117,7 +117,7 @@ Online payment, reviews, wishlist, and advanced analytics are outside the seven-
 |---|---|---|
 | 1 | Pharmacy catalogue | ✅ Core completed |
 | 2 | Wishlist and cart | ✅ Core completed |
-| 3 | Advanced product search and filtering | 🔜 Start next |
+| 3 | Advanced product search and filtering | Complete locally. Search sync and storefront integrated. Verified both tenants in Chrome, 17 storefront tests passed. Sustained load testing remains under production hardening. |
 | 4 | Prescription management | Pending |
 | 5 | Customer profile and saved addresses | Pending |
 | 6 | Returns, cancellations and refunds | Partial |

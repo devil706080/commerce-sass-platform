@@ -13,10 +13,12 @@ class Settings:
     provisioned_secrets_dir: Path = Path("/var/lib/platform-secrets")
     db_host: str = "postgres"
     db_port: int = 5432
+    search_feed_token: str = ""
 
 def load_settings() -> Settings:
     return Settings(
         database_url=None,
+        search_feed_token=os.getenv("CATALOGUE_SEARCH_FEED_TOKEN", ""),
         schema_name=os.getenv("CATALOGUE_SCHEMA", "catfx"),
         oidc_issuer=os.getenv("CATALOGUE_OIDC_ISSUER", ""),
         oidc_audience=os.getenv("CATALOGUE_OIDC_AUDIENCE", ""),

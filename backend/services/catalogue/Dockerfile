@@ -4,6 +4,7 @@ COPY --from=uv /uv /usr/local/bin/uv
 WORKDIR /app
 COPY pyproject.toml uv.lock README.md ./
 COPY src ./src
+COPY migrations ./migrations
 RUN uv sync --locked --no-dev --no-cache
 RUN useradd --system --uid 10001 appuser
 RUN chown -R appuser:appuser /app

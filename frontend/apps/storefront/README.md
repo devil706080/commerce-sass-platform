@@ -47,3 +47,21 @@ Live stock and cart integration remain follow-up work.
 pnpm --filter @commerce-saas/storefront typecheck
 pnpm --filter @commerce-saas/storefront build
 ```
+
+## Storefront product search
+
+Configure SEARCH_API_INTERNAL_URL on the storefront server. Both /products?q=...
+and GET /api/v1/search?q=... use the verified storefront host and request separate
+Search and Catalogue contexts. Suggestions accept an optional category and return
+up to five published products. Browser requests must never supply tenant IDs.
+
+Results retain Search ranking, resolve up to eight live products per page and use
+existing price, availability and review services. Next page uses the index cursor.
+Use browser Back for previous results. Price sorting applies to the visible page.
+Manufacturer is an exact filter on keyword searches with suggestions drawn from
+the current page. If Search is unavailable, name/SKU search and category browsing
+continue via Catalogue. Clear the manufacturer filter to use that fallback.
+
+Run node --test tests/*.test.cjs and the typecheck script in this directory.
+Before high traffic rollout, measure Catalogue calls per page and add a batch
+published-product lookup if required. Search changes follow worker polling.

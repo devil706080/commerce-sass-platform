@@ -227,8 +227,9 @@ services:
       context: ../../backend/services/catalogue
       dockerfile: Dockerfile
     environment:
-      CATALOGUE_DB_HOST: postgres
-      CATALOGUE_DB_PORT: 5432
+      CATALOGUE_DB_HOST: ${CATALOGUE_DB_HOST:-postgres}
+      CATALOGUE_DB_PORT: ${CATALOGUE_DB_PORT:-5432}
+      CATALOGUE_SEARCH_FEED_TOKEN: ${CATALOGUE_SEARCH_FEED_TOKEN:-}
       CATALOGUE_OIDC_ISSUER: http://localhost:8080/realms/platform-local
       CATALOGUE_OIDC_AUDIENCE: catalogue-api
       CATALOGUE_OIDC_JWKS_URL: http://keycloak:8080/realms/platform-local/protocol/openid-connect/certs
@@ -323,6 +324,7 @@ services:
     environment:
       IDENTITY_API_INTERNAL_URL: http://identity-access:8030
       INVENTORY_API_INTERNAL_URL: http://inventory:8040
+      SEARCH_API_INTERNAL_URL: ${SEARCH_API_INTERNAL_URL:-http://search-discovery:8080}
       STOREFRONT_CHECKOUT_ENABLED: ${STOREFRONT_CHECKOUT_ENABLED:-false}
       CHECKOUT_API_INTERNAL_URL: http://checkout:8070
       CART_API_INTERNAL_URL: http://cart:8050
@@ -436,6 +438,42 @@ services:
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
+
+  search-discovery: &search-service
+    profiles: ["search"]
+    build:
+      context: ../../backend/services/search-discovery
+    environment: &search-env
+      SEARCH_READER_LIMIT: ${SEARCH_READER_LIMIT:-12}
+      SEARCH_TENANT_READER_LIMIT: ${SEARCH_TENANT_READER_LIMIT:-8}
+      SEARCH_IDLE_SECONDS: ${SEARCH_IDLE_SECONDS:-30}
+      SEARCH_DB_HOST: ${SEARCH_DB_HOST:-postgres}
+      SEARCH_DB_PORT: ${SEARCH_DB_PORT:-5432}
+      SEARCH_DB_SSLMODE: ${SEARCH_DB_SSLMODE:-prefer}
+      TENANT_CONTEXT_SIGNING_SECRET: ${TENANT_CONTEXT_SIGNING_SECRET:?Run scripts/bootstrap_identity.py first}
+      PROVISIONED_SECRETS_DIR: /var/lib/platform-secrets
+    volumes:
+      - provisioned_secrets:/var/lib/platform-secrets:ro
+    group_add:
+      - "${PROVISIONED_SECRETS_READER_GID:?Configure PROVISIONED_SECRETS_READER_GID in .env}"
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  search-worker:
+    <<: *search-service
+    command: ["/app/.venv/bin/python", "-m", "search_discovery.workers.sync"]
+    healthcheck:
+      disable: true
+    environment:
+      <<: *search-env
+      CONTROL_PLANE_INTERNAL_URL: ${CONTROL_PLANE_INTERNAL_URL:-http://platform-control:8000}
+      CATALOGUE_API_INTERNAL_URL: ${CATALOGUE_API_INTERNAL_URL:-http://catalogue:8010}
+      TENANT_CONTEXT_BROKER_TOKEN: ${TENANT_CONTEXT_BROKER_TOKEN:?Missing broker token}
+      CATALOGUE_SEARCH_FEED_TOKEN: ${CATALOGUE_SEARCH_FEED_TOKEN:-}
+      SEARCH_WORKERS: ${SEARCH_WORKERS:-4}
+      SEARCH_BATCH_PAGES: ${SEARCH_BATCH_PAGES:-4}
+      SEARCH_POLL_SECONDS: ${SEARCH_POLL_SECONDS:-30}
 
   orders:
     profiles: ["orders"]

@@ -1,3 +1,4 @@
+import { ProductSearch } from "@/components/ProductSearch";
 import Link from "next/link";
 import { Icon } from "@/components/Icon";
 import { ProductGrid } from "@/components/ProductGrid";
@@ -34,12 +35,7 @@ export default async function HomePage() {
             <p className="hero-badge"><Icon name="shield" /> Trusted tenant storefront</p>
             <h1>Everyday health, made <em>beautifully simple.</em></h1>
             <p className="hero-lead">Discover published health essentials from {brand.name}, with clear pricing and a shopping experience designed around trust.</p>
-            <form className="hero-search" action="/products" role="search">
-              <Icon name="search" />
-              <label className="sr-only" htmlFor="hero-search">Search the catalogue</label>
-              <input id="hero-search" name="q" maxLength={100} placeholder="What are you looking for today?" />
-              <button type="submit">Search</button>
-            </form>
+            <ProductSearch variant="hero" />
             <div className="hero-trust"><span><Icon name="shield" /> Published products</span><span><Icon name="spark" /> Tenant-specific catalogue</span></div>
           </div>
           <div className="hero-visual" aria-label="Featured health collection">

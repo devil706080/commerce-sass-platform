@@ -109,7 +109,7 @@ export const resolveTenantBrand = cache(async (): Promise<TenantBrand> => {
   };
 });
 
-type StorefrontService = "inventory_fixture" | "catalogue_fixture" | "pricing" | "media_fixture" | "cart" | "checkout" | "identity_access";
+type StorefrontService = "search" | "inventory_fixture" | "catalogue_fixture" | "pricing" | "media_fixture" | "cart" | "checkout" | "identity_access";
 
 const tenantContext = cache(async (serviceKey: StorefrontService): Promise<string> => {
   const hostname = await resolveStorefrontHostname();
@@ -156,6 +156,10 @@ export const catalogueTenantContext = cache(
 export const pricingTenantContext = cache(
   async (): Promise<string> => tenantContext("pricing"),
 );
+
+export function searchTenantContext(): Promise<string> {
+  return tenantContext("search");
+}
 
 export function mediaTenantContext(): Promise<string> {
   return tenantContext("media_fixture");
