@@ -328,6 +328,9 @@ services:
       IDENTITY_API_INTERNAL_URL: http://identity-access:8030
       INVENTORY_API_INTERNAL_URL: http://inventory:8040
       SEARCH_API_INTERNAL_URL: ${SEARCH_API_INTERNAL_URL:-http://search-discovery:8080}
+      INDIA_POSTAL_FALLBACK_URL: ${INDIA_POSTAL_FALLBACK_URL-https://photon.komoot.io/api/}
+      INDIA_POSTAL_API_URL: ${INDIA_POSTAL_API_URL:-https://api.postalpincode.in/pincode}
+      STOREFRONT_DEFAULT_COUNTRY: ${STOREFRONT_DEFAULT_COUNTRY:-IN}
       STOREFRONT_CHECKOUT_ENABLED: ${STOREFRONT_CHECKOUT_ENABLED:-false}
       CHECKOUT_API_INTERNAL_URL: http://checkout:8070
       CART_API_INTERNAL_URL: http://cart:8050

@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -53,3 +54,27 @@ class CustomerEnrollment(BaseModel):
     @classmethod
     def normalize_email(cls, value: str) -> str:
         return InvitationCreate.normalize_email(value)
+
+
+class ProfileInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    name: str = Field(min_length=1, max_length=150)
+    phone: str = Field(default="", pattern=r"^(?:[+]?[0-9]{7,15})?$")
+
+
+class DeliveryAddress(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    recipient: str = Field(min_length=1, max_length=150)
+    phone: str = Field(default="", pattern=r"^(?:[+]?[0-9]{7,15})?$")
+    address_line: str = Field(min_length=1, max_length=150)
+    city: str = Field(min_length=1, max_length=150)
+    region: str = Field(min_length=1, max_length=150)
+    postal_code: str = Field(min_length=1, max_length=24)
+    country_code: str = Field(pattern=r"^[A-Z]{2}$")
+
+
+class AddressInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    label: Literal["Home", "Work", "Other"]
+    address: DeliveryAddress
+    is_default: bool = False

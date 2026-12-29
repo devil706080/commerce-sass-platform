@@ -1,8 +1,13 @@
 from typing import Annotated
+from uuid import UUID
+
+from identity_access.repositories.profile import CustomerProfile
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from identity_access.api.schemas import (
+    AddressInput,
+    ProfileInput,
     CustomerEnrollment,
     InvitationCreate,
     InvitationResponse,
@@ -104,3 +109,47 @@ def enroll_customer(request: Request, payload: CustomerEnrollment, manager: Cust
     return IdentityRepository(request.state.tenant_settings).enroll_customer(
         manager.issuer, str(payload.subject), payload.email.casefold(),
     )
+
+
+def active_profile(request: Request, identity: IdentityDep):
+    if "customer" not in identity.realm_roles:
+        raise HTTPException(403, "Customer access required")
+    repository = IdentityRepository(request.state.tenant_settings)
+    with repository.profile(identity.issuer, identity.subject, writing=request.method != "GET") as profile:
+        if profile is None:
+            raise HTTPException(403, "This account is not registered with this store")
+        yield profile
+
+
+Profile = Annotated[CustomerProfile, Depends(active_profile, scope="function")]
+
+
+@customer_router.get("/me/profile")
+def get_profile(profile: Profile):
+    return profile.read()
+
+
+@customer_router.put("/me/profile")
+def update_profile(payload: ProfileInput, profile: Profile):
+    profile.update(payload.name, payload.phone)
+    return profile.read()
+
+
+@customer_router.post("/me/addresses", status_code=201)
+def add_address(payload: AddressInput, profile: Profile):
+    profile.save_address(None, payload.label, payload.address.model_dump(), payload.is_default)
+    return profile.read()
+
+
+@customer_router.put("/me/addresses/{address_id}")
+def update_address(address_id: UUID, payload: AddressInput, profile: Profile):
+    if not profile.save_address(address_id, payload.label, payload.address.model_dump(), payload.is_default):
+        raise HTTPException(404, "Address not found")
+    return profile.read()
+
+
+@customer_router.delete("/me/addresses/{address_id}")
+def remove_address(address_id: UUID, profile: Profile):
+    if not profile.delete_address(address_id):
+        raise HTTPException(404, "Address not found")
+    return profile.read()

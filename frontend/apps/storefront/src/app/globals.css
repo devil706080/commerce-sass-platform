@@ -350,11 +350,19 @@ h1, h2, h3 { font-family: var(--font-heading); font-weight: 600; letter-spacing:
 .checkout-panel h2 { margin: 0 0 1rem; font-size: var(--text-panel); }
 .checkout-panel h3 { font-size: var(--text-item); margin-bottom: .4rem; }
 .checkout-panel address { font-style: normal; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
+.address-selector { display: grid; gap: .45rem; margin-bottom: 1rem; font-weight: 600; }
+.address-selector select { width: 100%; min-width: 0; padding: .75rem; border-radius: .65rem; background: white; color: var(--ink); border: 1px solid var(--line); font: inherit; }
+.address-selector small { color: var(--muted); font-weight: 400; }
+.address-selector a { color: var(--brand); text-decoration: underline; }
 .checkout-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .checkout-wide { grid-column: 1 / -1; }
 .checkout-fields label { display: grid; gap: .3rem; font-size: var(--text-item); font-weight: 500; }
-.checkout-fields :is(input, textarea) { width: 100%; min-height: 2.25rem; border: 1px solid var(--line); padding: .4rem .65rem; border-radius: .65rem; background: var(--white); color: var(--ink); font: inherit; font-weight: 400; box-shadow: 0 1px 3px rgb(16 35 63 / 9%); }
+.checkout-fields :is(input, textarea, select) { width: 100%; min-height: 2.25rem; border: 1px solid var(--line); padding: .4rem .65rem; border-radius: .65rem; background: var(--white); color: var(--ink); font: inherit; font-weight: 400; box-shadow: 0 1px 3px rgb(16 35 63 / 9%); }
 .checkout-fields textarea { resize: vertical; }
+.checkout-fields select { min-width: 0; }
+.checkout-fields small { color: var(--muted); }
+.delivery-country { display: flex; gap: .75rem; flex-wrap: wrap; align-items: center; align-self: end; min-height: 2.25rem; }
+.delivery-country button { color: var(--brand); background: transparent; border: 0; padding: .4rem 0; font: inherit; font-size: .9rem; cursor: pointer; }
 .checkout-actions, .checkout-review li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 .checkout-actions { margin-top: 1.5rem; }
 .checkout-actions .button, .checkout-access .button { min-height: 2.5rem; padding: .55rem 1rem; font-size: var(--text-small); font-weight: 600; }

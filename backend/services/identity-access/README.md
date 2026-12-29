@@ -110,3 +110,22 @@ Local rollout verified: Identity migration 002 is applied to Lifemac and LLP.
 With one Keycloak test identity, the live storefront membership API returned 200
 on Lifemac, 403 on LLP before enrollment, and 200 on LLP after independent
 enrollment. Temporary verification records were removed.
+
+## Customer profile and address book
+
+Run the Identity migration runner with each tenant's provisioned migrator settings
+through version 003 before enabling customer profiles. Each tenant database assigns
+a unique customer ID to each membership. The current login email remains read-only.
+The contact phone is optional and is not a verified sign-in credential.
+
+The storefront forwards authenticated requests to these Identity routes with a
+server-issued storefront tenant context. The customer role and active membership
+are required. The browser cannot select the customer ID.
+
+- GET or PUT `/api/v1/customers/me/profile` reads the address book or updates contact details.
+- POST `/api/v1/customers/me/addresses` adds a saved delivery address.
+- PUT or DELETE `/api/v1/customers/me/addresses/{id}` edits or removes an owned address.
+
+The first address is the default. Selecting another default replaces it. Removing
+the default promotes the oldest remaining address. Checkout copies the chosen
+address into the order flow. Changes to saved addresses do not rewrite past orders.

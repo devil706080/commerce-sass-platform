@@ -22,7 +22,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   catch (error) { if (!(error instanceof CatalogueUnavailableError)) throw error; }
   return (
     <html lang="en" style={brandStyle(brand)}>
-      <body>
+      <body data-default-country={process.env.STOREFRONT_DEFAULT_COUNTRY}>
         <a className="skip-link" href="#main-content">Skip to content</a>
         <ProductCartProvider enabled={process.env.STOREFRONT_CART_ENABLED === "true"}>
         <Header brand={brand} categories={categories} />

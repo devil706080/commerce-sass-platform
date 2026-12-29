@@ -87,3 +87,23 @@ keys to change photos. Open Zoom for full view, 2x and Fit. Escape closes it.
 ## Prescription submissions
 
 Account > My prescriptions is available only after an authenticated customer history request succeeds. Submission requires explicit sharing. The page shows decisions on refresh. Requires Media 003, private routes and signed tenant clearance. Disabled by default. Decisions do not authorize checkout.
+
+## Indian PIN lookup
+
+Configure the storefront server with STOREFRONT_DEFAULT_COUNTRY (two uppercase
+letters) and INDIA_POSTAL_API_URL (trusted HTTPS Postal PIN Code API base path).
+Local Compose defaults to IN and https://api.postalpincode.in/pincode.
+The default applies to new addresses across this deployment. Existing addresses
+keep their country. Changes to a six-digit Indian PIN trigger a signed-in lookup.
+When the postal directory has no record, INDIA_POSTAL_FALLBACK_URL optionally
+points to a Photon search endpoint. Local Compose uses the public demo for
+development. Set it to an empty string to disable, or configure a managed or
+self-hosted instance for production. Only the PIN and country go to providers.
+The fallback requires an exact postcode and country with a consistent city and
+state. Its suggestions use [OpenStreetMap data](https://www.openstreetmap.org/copyright). Block is an editable city suggestion, and
+the selected post office can be added to the street line. This does not verify
+delivery coverage. If the service is unavailable, enter the details manually.
+
+No lookup results are persisted. The per-instance limits are 30 calls per
+customer per minute and 32 concurrent provider requests. Apply shared traffic
+limits at ingress when running multiple replicas.

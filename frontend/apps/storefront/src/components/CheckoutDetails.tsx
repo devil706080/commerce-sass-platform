@@ -19,25 +19,6 @@ export function money(amount: number, currency: string) {
   return new Intl.NumberFormat(undefined, { style: "currency", currency }).format(amount / 100);
 }
 
-const fields = [
-  ["recipient", "Full name", "name"], ["phone", "Phone number (optional)", "tel"],
-  ["address_line", "Street address", "street-address"], ["city", "City", "address-level2"],
-  ["postal_code", "Postal code", "postal-code"], ["region", "State or region", "address-level1"],
-  ["country_code", "Country code (2 letters)", "country"],
-] as const;
-
-export function DeliveryFields({ address, update }: { address: Address; update: (name: keyof Address, value: string) => void }) {
-  return <div className="checkout-fields">{fields.map(([name, label, autocomplete]) =>
-    <label key={name} className={name === "address_line" ? "checkout-wide" : undefined}>{label}
-      {name === "address_line" ? <textarea required autoComplete={autocomplete} rows={3} maxLength={150}
-        value={address[name]} onChange={event => update(name, event.target.value)} /> :
-        <input required={name !== "phone"} autoComplete={autocomplete} type={name === "phone" ? "tel" : "text"}
-          pattern={name === "country_code" ? "[A-Z]{2}" : undefined}
-          maxLength={name === "country_code" ? 2 : name === "postal_code" || name === "phone" ? 24 : 150}
-          value={address[name]} onChange={event => update(name, name === "country_code" ? event.target.value.toUpperCase() : event.target.value)} />}
-    </label>)}</div>;
-}
-
 export function CheckoutSummary({ quote, estimate, canEditCart }: {
   quote?: CheckoutQuote; estimate?: CartEstimate; canEditCart: boolean;
 }) {

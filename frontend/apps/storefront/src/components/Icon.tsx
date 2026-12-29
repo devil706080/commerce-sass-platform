@@ -1,8 +1,10 @@
 import type { SVGProps } from "react";
 
-export type IconName = "arrow" | "bag" | "cart" | "heart" | "location" | "menu" | "search" | "shield" | "spark" | "user";
+export type IconName = "home" | "briefcase" | "arrow" | "bag" | "cart" | "heart" | "location" | "menu" | "search" | "shield" | "spark" | "user";
 
 const paths: Record<IconName, React.ReactNode> = {
+  home: <path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/>,
+  briefcase: <><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M2 12q10 4 20 0M12 13v3"/></>,
   arrow: <><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></>,
   bag: <><path d="M6 8h12l-1 12H7L6 8Z"/><path d="M9 8a3 3 0 0 1 6 0"/></>,
   cart: <><path d="M3 4h2l2.2 10.2a2 2 0 0 0 2 1.6h7.8a2 2 0 0 0 2-1.6L20 8H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></>,

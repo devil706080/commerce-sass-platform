@@ -258,3 +258,17 @@ class IdentityRepository:
                 "RETURNING subject,email,status",
                 (issuer, subject, email),
             ).fetchone()
+
+    @contextmanager
+    def profile(self, issuer: str, subject: str, *, writing: bool):
+        from identity_access.repositories.profile import CustomerProfile
+
+        with self.connection() as db:
+            # Serialize address changes per customer, including the first default.
+            row = db.execute(
+                "SELECT customer_id FROM customer_memberships "
+                "WHERE issuer=%s AND subject=%s AND status='ACTIVE'"
+                + (" FOR UPDATE" if writing else ""),
+                (issuer, subject),
+            ).fetchone()
+            yield CustomerProfile(db, row["customer_id"]) if row else None
