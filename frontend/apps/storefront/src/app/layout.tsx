@@ -28,7 +28,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <Header brand={brand} categories={categories} />
         <main id="main-content">{children}</main>
         </ProductCartProvider>
-        <Footer brand={brand} />
+        <Footer brand={brand} categories={categories} />
       </body>
     </html>
   );

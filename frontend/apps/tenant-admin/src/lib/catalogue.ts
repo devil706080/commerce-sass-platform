@@ -13,10 +13,10 @@ export type ProductDetails = {
 
 import { getAccessToken } from "./keycloak";
 
-export type Category = { id: string; name: string; slug: string; description: string | null };
+export type Category = { icon_key?: string | null; id: string; name: string; slug: string; description: string | null };
 export type Product = ProductDetails & { id: string; sku: string; name: string; description: string | null; price_cents: number; published: boolean };
 export type ProductInput = ProductDetails & { category_id: string; sku: string; name: string; description?: string; price_cents: number; published: boolean };
-export type CategoryInput = { name: string; slug: string; description?: string };
+export type CategoryInput = { icon_key?: string | null; name: string; slug: string; description?: string };
 export type ProductImage = { id: string; url: string; alt_text: string | null; sort_order: number };
 
 const baseUrl = "/api/tenant/catalogue";
@@ -72,7 +72,7 @@ export const catalogueApi = {
   },
   categories: () => request<Category[]>("/api/v1/categories"),
   createCategory: (input: CategoryInput) => request<Category>("/api/v1/categories", { method: "POST", body: JSON.stringify(input) }),
-  updateCategory: (id: string, input: Pick<CategoryInput, "name" | "description">) => request<Category>(`/api/v1/categories/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) }),
+  updateCategory: (id: string, input: Pick<CategoryInput, "name" | "description" | "icon_key">) => request<Category>(`/api/v1/categories/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) }),
   deleteCategory: (id: string) => request<void>(`/api/v1/categories/${encodeURIComponent(id)}`, { method: "DELETE" }),
   createProduct: (input: ProductInput) => request<Product>("/api/v1/products", { method: "POST", body: JSON.stringify(input) }),
   updateProduct: (id: string, input: Partial<ProductInput>) => request<Product>(`/api/v1/products/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) }),

@@ -39,7 +39,7 @@ def delete_product(product_id: UUID, _context=Depends(admin_context), products: 
 
 @router.get("/{product_id}/categories", response_model=list[Category])
 def product_categories(product_id: UUID, _context=Depends(admin_context), products: ProductService = Depends(service)):
-    return [Category(id=row[0], name=row[1], slug=row[2], description=row[3]) for row in products.product_categories(product_id)]
+    return [Category(id=row[0], name=row[1], slug=row[2], description=row[3], icon_key=row[4]) for row in products.product_categories(product_id)]
 
 @router.put("/{product_id}/categories/{category_id}", status_code=204)
 def attach_category(product_id: UUID, category_id: UUID, _context=Depends(admin_context), products: ProductService = Depends(service)):

@@ -1,3 +1,8 @@
+from uuid import uuid4
+
+import pytest
+from pydantic import ValidationError
+from catalogue.api.schemas.category import CategoryCreate, CategoryUpdate
 from fastapi import Request
 from fastapi.testclient import TestClient
 
@@ -95,3 +100,20 @@ def test_public_catalogue_rejects_missing_tenant_context():
     with TestClient(app) as client:
         response = client.get("/api/v1/store/products")
     assert response.status_code == 404
+
+
+def test_category_icon_validation_and_reset():
+    assert CategoryCreate(name="Care", slug="care", icon_key="aid").icon_key == "aid"
+    assert CategoryUpdate(name="New").model_dump(exclude_unset=True) == {"name": "New"}
+    assert CategoryUpdate(icon_key=None).model_dump(exclude_unset=True) == {"icon_key": None}
+    with pytest.raises(ValidationError):
+        CategoryUpdate(icon_key="../external")
+
+
+def test_storefront_receives_selected_category_icon(monkeypatch):
+    rows = [(uuid4(), "Care", "care", None, "aid")]
+    monkeypatch.setattr(ProductRepository, "public_categories", lambda *_: rows)
+    with storefront_client() as client:
+        response = client.get("/api/v1/store/categories")
+    app.dependency_overrides.clear()
+    assert response.json()[0]["icon_key"] == "aid"

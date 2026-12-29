@@ -6,7 +6,7 @@ import type { CatalogueProduct } from "@/lib/types";
 import { Icon } from "./Icon";
 
 type Suggestion = Pick<CatalogueProduct, "id" | "name" | "manufacturer" | "pack_size">;
-type Props = { variant: "header" | "hero" | "catalogue"; initial?: string; category?: string };
+type Props = { variant: "header" | "catalogue"; initial?: string; category?: string };
 
 export function ProductSearch({ variant, initial = "", category }: Props) {
   const router = useRouter();
@@ -60,7 +60,7 @@ export function ProductSearch({ variant, initial = "", category }: Props) {
       <input id={id} name="q" role="combobox" autoComplete="off" maxLength={100}
         aria-expanded={visible} aria-autocomplete="list" aria-controls={visible ? id + "-list" : undefined}
         aria-activedescendant={active >= 0 ? id + active : undefined}
-        placeholder="Search by product, ingredient or manufacturer" value={value}
+        placeholder={variant === "header" ? "Search medicines and essentials" : "Search by product, ingredient or manufacturer"} value={value}
         onFocus={() => setOpen(true)} onBlur={close}
         onChange={e => {
           setValue(e.target.value);

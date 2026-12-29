@@ -1,16 +1,23 @@
 import Link from "next/link";
-import type { TenantBrand } from "@/lib/types";
-import { Icon } from "./Icon";
+import type { CatalogueCategory, TenantBrand } from "@/lib/types";
 
-export function Footer({ brand }: { brand: TenantBrand }) {
+export function Footer({ brand, categories }: { brand: TenantBrand; categories: CatalogueCategory[] }) {
   return (
     <footer className="site-footer">
       <div className="shell footer-grid">
-        <div><div className="brand footer-brand"><span className="brand-mark">{brand.shortName}</span><span>{brand.name}</span></div><p>A tenant-specific digital storefront powered by Commerce Cloud.</p></div>
-        <div><h2>Shop</h2><Link href="/products">All products</Link><Link href="/products?q=wellness">Wellness</Link><Link href="/products?q=care">Personal care</Link></div>
-        <div><h2>Trust</h2><span><Icon name="shield" /> Secure sign-in</span><span>Published catalogue only</span><span>Transparent pricing</span></div>
+        <div>
+          <Link href="/" className="brand footer-brand"><span className="brand-mark">{brand.shortName}</span><span>{brand.name}</span></Link>
+          <p>Everyday care for you and your family.</p>
+        </div>
+        <div><h2>Shop</h2><Link href="/products">All products</Link>
+          {categories.slice(0, 3).map(category =>
+            <Link key={category.id} href={`/products?category=${encodeURIComponent(category.slug)}`}>{category.name}</Link>)}
+        </div>
+        <div><h2>My account</h2><Link href="/profile">My profile</Link><Link href="/orders">My orders</Link>
+          {process.env.STOREFRONT_CART_ENABLED === "true" && <Link href="/wishlist">Wishlist</Link>}
+        </div>
       </div>
-      <div className="shell footer-bottom"><span>© {new Date().getFullYear()} {brand.name}</span><span>Privacy · Terms · Accessibility</span></div>
+      <div className="shell footer-bottom"><span>&copy; {new Date().getFullYear()} {brand.name}</span><a href="#main-content">Back to top &uarr;</a></div>
     </footer>
   );
 }

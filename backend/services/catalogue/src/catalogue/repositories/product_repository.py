@@ -120,12 +120,12 @@ class ProductRepository:
 
     def categories(self, product_id):
         with connect(self.settings) as db:
-            return db.execute(f"SELECT c.id,c.name,c.slug,c.description FROM {self.schema}.categories c JOIN {self.schema}.product_categories pc ON pc.category_id=c.id WHERE pc.product_id=%s ORDER BY c.name", (product_id,)).fetchall()
+            return db.execute(f"SELECT c.id,c.name,c.slug,c.description,c.icon_key FROM {self.schema}.categories c JOIN {self.schema}.product_categories pc ON pc.category_id=c.id WHERE pc.product_id=%s ORDER BY c.name", (product_id,)).fetchall()
 
     def public_categories(self):
         with connect(self.settings) as db:
             rows = db.execute(
-                f"SELECT c.id,c.name,c.slug,c.description FROM {self.schema}.categories c "
+                f"SELECT c.id,c.name,c.slug,c.description,c.icon_key FROM {self.schema}.categories c "
                 f"WHERE EXISTS (SELECT 1 FROM {self.schema}.product_categories pc "
                 f"JOIN {self.table} p ON p.id = pc.product_id "
                 f"WHERE pc.category_id = c.id AND p.published = TRUE) "

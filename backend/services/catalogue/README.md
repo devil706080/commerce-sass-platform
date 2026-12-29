@@ -85,3 +85,13 @@ tests/             Service and security tests
 ## Dependencies and contracts
 
 To be defined and approved in Phase 0 ADRs and API/event contracts. Do not guess upstream/downstream dependencies.
+
+## Category icons
+
+For each existing tenant, run the following with the Catalogue migration image
+before rolling out the API. Use the provisioned Catalogue secret reference UUID.
+
+    python -m catalogue.migrations.search_feed TENANT_UUID SECRET_UUID --category-icons
+
+New tenant tables include icon_key. Omitting it on PATCH preserves the current
+selection. Sending null restores the automatic illustration.

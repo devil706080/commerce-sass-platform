@@ -24,8 +24,18 @@ savings and discount percentage; it does not calculate or invent commercial valu
 Cards and product details show the active offer label and load the first uploaded
 product image through `/api/products/{id}/image`. The server checks the published
 Catalogue references for the request tenant before fetching a WebP from Media.
-External image URLs are not fetched. Missing images use a neutral icon.
-Live stock and cart integration remain follow-up work.
+External image URLs are not fetched. If a photo is missing, product cards and
+details show a labelled illustration. Medicines use a neutral pharmacy bag.
+
+## Homepage
+
+The carousel uses shared artwork in `public/home`. Headings, links and offers
+render separately so the page can follow the current tenant's theme and catalogue.
+Customers can swipe or use the slide controls. Reduced motion disables autoplay.
+
+The featured section shows up to 20 products at a time, with 10 per page by
+default. Browse all opens the full catalogue. Cart and wishlist actions use the
+same controls as the catalogue.
 
 ## Environment
 

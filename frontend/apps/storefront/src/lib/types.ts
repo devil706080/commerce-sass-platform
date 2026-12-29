@@ -21,6 +21,7 @@ export type CatalogueProduct = ProductDetails & {
 };
 
 export type CatalogueCategory = {
+  icon_key?: string | null;
   id: string;
   name: string;
   slug: string;

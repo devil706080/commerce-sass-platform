@@ -32,7 +32,7 @@ def public_categories(
 ) -> list[Category]:
     rows = repository.public_categories()
     return [
-        Category(id=row[0], name=row[1], slug=row[2], description=row[3])
+        Category(id=row[0], name=row[1], slug=row[2], description=row[3], icon_key=row[4])
         for row in rows
     ]
 

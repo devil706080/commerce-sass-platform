@@ -23,6 +23,7 @@ FROM gcr.io/distroless/nodejs24-debian12:nonroot AS runtime
 WORKDIR /app
 ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3002
 COPY --from=build --chown=nonroot:nonroot /workspace/apps/storefront/.next/standalone ./
+COPY --from=build --chown=nonroot:nonroot /workspace/apps/storefront/public ./apps/storefront/public
 COPY --from=build --chown=nonroot:nonroot /workspace/apps/storefront/.next/static ./apps/storefront/.next/static
 EXPOSE 3002
 CMD ["apps/storefront/server.js"]

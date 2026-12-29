@@ -10,27 +10,27 @@ class CategoryRepository:
 
     def list(self):
         with connect(self.settings) as db:
-            rows = db.execute(f"SELECT id,name,slug,description FROM {self.table} ORDER BY name").fetchall()
-        return [Category(id=r[0], name=r[1], slug=r[2], description=r[3]) for r in rows]
+            rows = db.execute(f"SELECT id,name,slug,description,icon_key FROM {self.table} ORDER BY name").fetchall()
+        return [Category(id=r[0], name=r[1], slug=r[2], description=r[3], icon_key=r[4]) for r in rows]
 
     def create(self, payload: CategoryCreate):
         try:
             with connect(self.settings) as db:
-                row = db.execute(f"INSERT INTO {self.table} (id,name,slug,description) VALUES (%s,%s,%s,%s) RETURNING id,name,slug,description", (uuid4(), payload.name, payload.slug, payload.description)).fetchone()
+                row = db.execute(f"INSERT INTO {self.table} (id,name,slug,description,icon_key) VALUES (%s,%s,%s,%s,%s) RETURNING id,name,slug,description,icon_key", (uuid4(), payload.name, payload.slug, payload.description, payload.icon_key)).fetchone()
                 db.commit()
         except psycopg.errors.UniqueViolation as exc:
             raise ValueError("A category with this slug already exists") from exc
-        return Category(id=row[0], name=row[1], slug=row[2], description=row[3])
+        return Category(id=row[0], name=row[1], slug=row[2], description=row[3], icon_key=row[4])
 
     def update(self, category_id, payload: CategoryUpdate):
         values = payload.model_dump(exclude_unset=True)
         if not values: raise ValueError("At least one category field is required")
         assignments = ", ".join(f"{key} = %s" for key in values)
         with connect(self.settings) as db:
-            row = db.execute(f"UPDATE {self.table} SET {assignments} WHERE id = %s RETURNING id,name,slug,description", [*values.values(), category_id]).fetchone()
+            row = db.execute(f"UPDATE {self.table} SET {assignments} WHERE id = %s RETURNING id,name,slug,description,icon_key", [*values.values(), category_id]).fetchone()
             if row is None: raise LookupError("Category not found")
             db.commit()
-        return Category(id=row[0], name=row[1], slug=row[2], description=row[3])
+        return Category(id=row[0], name=row[1], slug=row[2], description=row[3], icon_key=row[4])
 
     def delete(self, category_id):
         try:
