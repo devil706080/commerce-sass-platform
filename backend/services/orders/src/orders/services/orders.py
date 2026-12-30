@@ -26,14 +26,17 @@ class OrderService:
         with connect(self.settings) as connection:
             return OrderRepository(connection, self.schema).confirm_cod(order_id, self.tenant)
 
-    def list_orders(self, cursor: UUID | None, limit: int) -> dict:
+    def list_orders(self, cursor: UUID | None, limit: int, start=None, end=None, status=None) -> dict:
         with connect(self.settings) as connection:
-            rows = OrderRepository(connection, self.schema).list_orders(cursor, limit + 1)
-        return {"items": rows[:limit], "next_cursor": rows[limit - 1]["id"] if len(rows) > limit else None}
+            repo = OrderRepository(connection, self.schema)
+            maximum = repo.delivery_limit()
+            rows = repo.list_orders(cursor, limit + 1, start, end, status)
+        return {"items": rows[:limit], "next_cursor": rows[limit - 1]["id"] if len(rows) > limit else None,
+                "max_attempts": maximum}
 
-    def fulfil(self, order_id: UUID, target: OrderStatus | None = None) -> dict | None:
+    def fulfil(self, order_id: UUID, target: OrderStatus | None = None, attempt: int = 1) -> dict | None:
         with connect(self.settings) as connection:
-            return OrderRepository(connection, self.schema).fulfil(order_id, target)
+            return OrderRepository(connection, self.schema).fulfil(order_id, target, attempt)
 
     def customer_orders(self, subject: str, order_id: UUID | None, cursor: UUID | None, limit: int, q: str, days: int, unshipped: bool):
         with connect(self.settings) as connection:

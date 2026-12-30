@@ -1,5 +1,6 @@
 import "./globals.css";
 import "../../../../packages/ui/pagination.css";
+import "../../../../packages/ui/cancellation.css";
 import "./operations.css";
 import "./product-workspace.css";
 

@@ -82,3 +82,6 @@ class InventoryService:
             if reservation["status"] == "EXPIRED":
                 return reservation
             raise
+
+    def cancel_checkout(self, checkout_id: UUID):
+        return self.repository.cancel_checkout(checkout_id)

@@ -3,7 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from inventory.core.security import InventoryIdentity
-from inventory.domain import InventoryConflict, InventoryNotFound
+from inventory.domain import InventoryConflict, InventoryNotFound, ReplacementUnavailable
 from inventory.repositories.postgres import InventoryRepository
 from inventory.api.schemas import (
     AdjustmentCreate,
@@ -16,6 +16,7 @@ from inventory.api.schemas import (
     Movement,
     Reservation,
     ReservationCreate,
+    ReturnItem,
     StockItem,
     StockItemCreate,
     StockReceiptCreate,
@@ -23,7 +24,7 @@ from inventory.api.schemas import (
     WarehouseCreate,
 )
 from inventory.services.inventory import InventoryService
-from inventory.api.dependencies import availability_context, checkout_reservation_context, inventory_context
+from inventory.api.dependencies import availability_context, cancellation_context, checkout_reservation_context, inventory_context, return_context
 
 router = APIRouter(prefix="/api/v1")
 
@@ -185,3 +186,22 @@ def release_checkout(reservation_id: UUID, inventory: InventoryService = Depends
 @router.post("/checkout/reservations/{reservation_id}/commit", response_model=Reservation)
 def commit_checkout(reservation_id: UUID, inventory: InventoryService = Depends(reservation_service)):
     return translate(lambda: inventory.commit_checkout(reservation_id))
+
+
+@router.post("/internal/tenants/{tenant_id}/checkouts/{checkout_id}/cancel", status_code=204)
+def cancel_checkout(request: Request, checkout_id: UUID, _context=Depends(cancellation_context)):
+    inventory = InventoryService(InventoryRepository(request.state.tenant_settings))
+    translate(lambda: inventory.cancel_checkout(checkout_id))
+
+
+@router.post("/internal/tenants/{tenant_id}/checkouts/{checkout_id}/returns", status_code=204)
+def process_return(request: Request, checkout_id: UUID, payload: ReturnItem, _context=Depends(return_context)):
+    repo = InventoryRepository(request.state.tenant_settings)
+    if payload.refund and payload.replace:
+        raise HTTPException(422, "Select one resolution")
+    try:
+        repo.process_return(checkout_id, payload)
+    except ReplacementUnavailable:
+        raise HTTPException(409, detail="REPLACEMENT_OUT_OF_STOCK") from None
+    except InventoryConflict as error:
+        raise HTTPException(409, detail=str(error)) from None

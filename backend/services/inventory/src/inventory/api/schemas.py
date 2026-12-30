@@ -174,3 +174,13 @@ class InventoryAlert(BaseModel):
     batch_id: UUID | None = None
     lot_number: str | None = None
     expires_on: date | None = None
+
+
+class ReturnItem(BaseModel):
+    replacement_shipment: bool = Field(default=False, strict=True)
+    refund: bool = Field(default=False, strict=True)
+    product_id: UUID
+    sku: str = Field(min_length=1, max_length=100)
+    quantity: int = Field(strict=True, ge=1, le=1000)
+    replace: bool = Field(strict=True)
+    restock: bool = Field(strict=True)

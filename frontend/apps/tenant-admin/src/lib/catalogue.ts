@@ -52,6 +52,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 }
 
 export const catalogueApi = {
+  product: (id: string) => request<Product>(`/api/v1/products/${encodeURIComponent(id)}`),
   products: () => request<Product[]>("/api/v1/products?limit=100"),
   async catalogueEntries(withImages: boolean) {
     const result: { product: Product; categories: Category[]; images: ProductImage[] }[] = [];

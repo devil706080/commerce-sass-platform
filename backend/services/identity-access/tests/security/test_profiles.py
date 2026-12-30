@@ -61,6 +61,12 @@ def test_customer_profile_and_address_ownership(monkeypatch):
         subject = "first"
         assert client.put(target, json=data).json()["addresses"][0]["label"] == "Home"
         assert client.delete(target).json()["addresses"] == [first]
+        from identity_access.repositories.postgres import IdentityRepository
+
+        customers = IdentityRepository(settings)
+        rows = customers.lookup_customers("issuer", ["first", "missing"])
+        assert [row["subject"] for row in rows] == ["first"]
+        assert customers.lookup_customers("other", ["first"]) == []
         db.execute("UPDATE customer_memberships SET status='REVOKED'")
         assert client.get(profile).status_code == 403
         assert client.post(addresses, json=data).status_code == 403

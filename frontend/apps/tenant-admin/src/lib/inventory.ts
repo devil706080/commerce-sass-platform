@@ -87,7 +87,7 @@ export const inventoryApi = {
     method: "PUT", body: JSON.stringify({ batch_tracking_enabled: enabled }),
   }),
   warehouses: () => request<Warehouse[]>("/api/v1/warehouses"),
-  stockItems: () => request<StockItem[]>("/api/v1/stock-items"),
+  stockItems: (sku?: string) => request<StockItem[]>("/api/v1/stock-items" + (sku ? "?sku=" + encodeURIComponent(sku) : "")),
   createStockItem: (input: {
     product_id: string;
     variant_id: string | null;

@@ -129,3 +129,7 @@ are required. The browser cannot select the customer ID.
 The first address is the default. Selecting another default replaces it. Removing
 the default promotes the oldest remaining address. Checkout copies the chosen
 address into the order flow. Changes to saved addresses do not rewrite past orders.
+
+Tenant admins and owners can resolve up to 50 customer subjects per order
+page via POST /api/v1/customers/lookup. The tenant database and staff issuer
+scope this lookup. The response contains only subject, display name and email.

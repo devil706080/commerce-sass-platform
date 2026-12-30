@@ -27,7 +27,8 @@ export async function POST(request: NextRequest) {
   const size = Number(request.headers.get("content-length"));
   if (!size || size > 8192) return NextResponse.json({}, {status:413});
   try {
-    const url = new URL(`/api/v1/customer-orders/${id}/requests`, process.env.CHECKOUT_API_INTERNAL_URL);
+    const action = request.nextUrl.searchParams.get("action") === "cancel" ? "cancel" : "requests";
+    const url = new URL(`/api/v1/customer-orders/${id}/${action}`, process.env.CHECKOUT_API_INTERNAL_URL);
     const result = await fetch(url, {method:"POST", cache:"no-store", redirect:"error",
       signal:AbortSignal.timeout(12000), headers:{Authorization:auth, "Content-Type":"application/json",
       "X-Tenant-Context":await checkoutTenantContext()},body:JSON.stringify(await request.json())});

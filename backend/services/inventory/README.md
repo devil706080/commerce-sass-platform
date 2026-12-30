@@ -83,3 +83,21 @@ inventory/
 ## Dependencies and contracts
 
 To be defined and approved in Phase 0 ADRs and API/event contracts. Do not guess upstream/downstream dependencies.
+
+Orders calls the internal checkout cancellation endpoint with a dedicated
+INVENTORY_CANCELLATION_TOKEN and a signed tenant context. Active holds release,
+committed quantities return to their original batches with ORDER_CANCEL movements,
+and repeated cancellations of released or expired reservations are no-ops.
+
+Inspected returns require INVENTORY_RETURNS_TOKEN and signed tenant_admin
+Inventory context. Orders verifies product classification. Inventory locks
+the original committed checkout line and checks SKU, product and quantity.
+Replacement commitment precedes any restock in the same transaction.
+
+Migration 005 records refund conversions against the original reservation line.
+Conversion and replacement lock the same row. A shortage returns a distinct
+REPLACEMENT_OUT_OF_STOCK conflict. No payment is issued here.
+
+For undelivered replacement shipments Orders supplies replacement_shipment.
+Inventory checks the original tenant checkout and resolves its committed
+replacement reservation before restoring the inspected line exactly once.

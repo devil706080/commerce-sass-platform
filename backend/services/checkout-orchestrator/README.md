@@ -60,3 +60,7 @@ Enable STOREFRONT_CHECKOUT_ENABLED after applying migrations 020 and 001, provis
 the tenants, and configuring the shared ORDERS_CHECKOUT_TOKEN. Checkout remains on
 the internal Docker network. The storefront hands the guest cart to the authenticated
 customer through the Cart merge endpoint before requesting a quote.
+
+POST /api/v1/customer-orders/{order_id}/cancel forwards a cancellation reason
+to Orders with the authenticated customer subject and signed checkout context.
+Orders owns eligibility and coordinates stock restoration.

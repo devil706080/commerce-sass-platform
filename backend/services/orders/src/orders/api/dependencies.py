@@ -2,18 +2,20 @@ from typing import Annotated
 import os
 
 import httpx
-from fastapi import Header, HTTPException
+from fastapi import Header, HTTPException, Request
 
 from orders.core.security import AuthorizationUnavailable, SecurityError, verify_checkout, verify_tenant
 from orders.repositories.postgres import tenant_database
 
 
 def authorize(
+    request: Request,
     context: Annotated[str, Header(alias="X-Tenant-Context")] = "",
     credential: Annotated[str, Header(alias="X-Orders-Checkout-Token")] = "",
 ):
     try:
         claims, tenant = verify_checkout(context, credential)
+        request.state.order_host = claims.get("hostname")
         return tenant_database(claims), claims["schema_name"], tenant
     except AuthorizationUnavailable as error:
         raise HTTPException(503, str(error)) from None
@@ -24,6 +26,7 @@ def authorize(
 
 
 def authorize_staff(
+    request: Request,
     context: Annotated[str, Header(alias="X-Tenant-Context")] = "",
     authorization: Annotated[str, Header()] = "",
 ):
@@ -51,6 +54,8 @@ def authorize_staff(
         if (result["tenant_id"] != tenant or membership["status"] != "ACTIVE"
                 or membership["role"] not in {"TENANT_OWNER", "TENANT_ADMIN"}):
             raise HTTPException(403, "Orders access denied")
+        request.state.staff_id = membership.get("principal_id")
+        request.state.order_host = claims.get("hostname")
         return tenant_database(claims), claims["schema_name"], tenant
     except AuthorizationUnavailable:
         raise HTTPException(503, "Staff authorization unavailable") from None

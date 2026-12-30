@@ -3,7 +3,8 @@ from uuid import UUID
 
 from identity_access.repositories.profile import CustomerProfile
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
+from pydantic import StringConstraints
 
 from identity_access.api.schemas import (
     AddressInput,
@@ -102,6 +103,15 @@ def list_customers(request: Request, manager: CustomerManager,
                    after: Annotated[str, Query(max_length=255)] = "",
                    limit: Annotated[int, Query(ge=1, le=100)] = 50):
     return IdentityRepository(request.state.tenant_settings).list_customers(manager.issuer, after, limit)
+
+
+@router.post("/customers/lookup")
+def lookup_customers(
+    request: Request, manager: CustomerManager,
+    subjects: Annotated[list[Annotated[str, StringConstraints(min_length=1, max_length=255)]],
+                        Body(min_length=1, max_length=50)],
+):
+    return IdentityRepository(request.state.tenant_settings).lookup_customers(manager.issuer, subjects)
 
 
 @router.post("/customers", status_code=201)

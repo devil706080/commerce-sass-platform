@@ -242,6 +242,13 @@ class IdentityRepository:
                 (issuer, subject),
             ).fetchone()
 
+    def lookup_customers(self, issuer: str, subjects: list[str]) -> list[dict]:
+        with self.connection() as connection:
+            return connection.execute(
+                "SELECT subject, display_name, email FROM customer_memberships "
+                "WHERE issuer=%s AND subject=ANY(%s)", (issuer, subjects),
+            ).fetchall()
+
     def list_customers(self, issuer: str, after: str, limit: int) -> list[dict]:
         with self.connection() as connection:
             return connection.execute(

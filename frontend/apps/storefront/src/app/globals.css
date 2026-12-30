@@ -513,3 +513,9 @@ h1, h2, h3 { font-family: var(--font-heading); font-weight: 600; letter-spacing:
   .maker-filter input { flex:1; width:0 }
   .results-bar form { flex-wrap:wrap }
 }
+
+.purchase-refund { margin-top:.65rem; border:1px solid #dbe6ee; border-radius:12px; padding:.8rem 1rem }
+.purchase-refund summary { cursor:pointer; font-weight:600 }
+.purchase-refund ol { padding:0; margin:.6rem 0 0 }
+.purchase-refund li { display:flex; flex-wrap:wrap; gap:.3rem 1rem; justify-content:space-between; padding:.4rem 0 }
+.purchase-refund time { font-size:.88em }

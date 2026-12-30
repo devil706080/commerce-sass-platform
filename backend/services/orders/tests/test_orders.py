@@ -162,3 +162,54 @@ class OrdersTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(os.getenv("ORDERS_TEST_DSN"), "Disposable PostgreSQL required")
+class CancellationTests(unittest.TestCase):
+    def test_cancellation_is_owned_retryable_and_blocks_dispatch(self):
+        from orders.services.cancellation import cancel_order
+
+        dsn = os.environ["ORDERS_TEST_DSN"]
+        schema = "cancel_" + uuid4().hex
+        with psycopg.connect(dsn, row_factory=dict_row) as db:
+            db.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
+            for source in sorted(Path("/app/migrations").glob("*.sql")):
+                db.execute(sql.SQL(source.read_text()).format(
+                    schema=sql.Identifier(schema), runtime_role=sql.Identifier(db.info.user)))
+            repo = OrderRepository(db, schema)
+            legacy = repo.create(uuid4(), {"customer_subject": "buyer"}, uuid4(), "tenant")["id"]
+            with self.assertRaises(PurchaseConflict):
+                repo.begin_cancel(legacy, "buyer", "buyer", "Other")
+            snapshot = {"customer_subject": "buyer", "payment_method": "COD"}
+            key = uuid4()
+            order = repo.create(uuid4(), snapshot, key, "tenant")["id"]
+            repo.confirm_cod(order, "tenant")
+            repo.fulfil(order, OrderStatus.PACKED)
+            db.commit()
+            args = (({"conninfo": dsn}, schema, "tenant"), "shop.test", order,
+                    "No longer needed", "buyer", "buyer")
+            with patch.dict(os.environ, {"INVENTORY_CANCELLATION_TOKEN": "test"}), patch(
+                    "orders.services.cancellation.restore_stock") as stock:
+                with self.assertRaises(LookupError):
+                    cancel_order(*args[:-2], "other", "other")
+                stock.assert_not_called()
+                stock.side_effect = RuntimeError("timeout")
+                with self.assertRaises(RuntimeError):
+                    cancel_order(*args)
+                stock.assert_called_once_with("tenant", "shop.test", key, "checkout")
+                with self.assertRaises(PurchaseConflict):
+                    repo.fulfil(order, OrderStatus.OUT_FOR_DELIVERY)
+                stock.side_effect = None
+                for _ in range(2):
+                    self.assertEqual(cancel_order(*args)["status"], "CANCELLED")
+                self.assertEqual(stock.call_count, 2)
+                self.assertEqual(repo.get(order)["status"], "CANCELLED")
+                self.assertEqual(repo.execute(
+                    "SELECT count(*) n FROM {schema}.outbox WHERE event_type='order.cancelled.v1'",
+                    ()).fetchone()["n"], 1)
+                after = repo.create(uuid4(), snapshot, uuid4(), "tenant")["id"]
+                repo.confirm_cod(after, "tenant")
+                repo.fulfil(after, OrderStatus.PACKED)
+                repo.fulfil(after, OrderStatus.OUT_FOR_DELIVERY)
+                with self.assertRaises(PurchaseConflict):
+                    repo.begin_cancel(after, None, "admin", "Other")

@@ -1,0 +1,48 @@
+.panel {
+  margin-block: .9rem;
+  padding: 1rem;
+  border: 1px solid #dce4ec;
+  border-radius: .9rem;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+.panel header, .panel form {
+  display: flex;
+  gap: .65rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.panel header { justify-content: space-between; }
+.panel header span { background: #edf5fa; color: #20425d; padding: .4rem .7rem; border-radius: 1rem; font-size: .85rem; }
+.panel p { margin-block: .7rem; }
+.panel input, .panel select, .panel button {
+  max-width: 100%;
+  width: auto;
+  min-height: 44px;
+  border-radius: .6rem;
+  border: 1px solid #cad7e2;
+  padding: .6rem .85rem;
+  font: inherit;
+}
+.panel input { flex: 1; min-width: min(14rem,100%); }
+.panel button { background: var(--brand); color: white; cursor: pointer; }
+.panel button:disabled { opacity: .55; }
+.panel button[type="submit"], .panel [role="alert"] { background: white; color: #a12b26; }
+@media (max-width: 600px) {
+  .panel button, .panel input, .panel select { width: 100%; flex: auto; }
+}
+
+.choices, .preview { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:.75rem; border:0; padding:0; margin:.8rem 0; width:100%; min-width:0; }
+.choices legend { padding-bottom:.65rem; }
+.choices label, .preview span { display:flex; align-items:center; gap:.7rem; padding:.9rem; border:1px solid #d6e1eb; border-radius:.8rem; }
+.choices label { cursor:pointer; }
+.choices label:has(:disabled) { opacity:.65; cursor:default; }
+.choices label:has(:checked) { border-color:var(--brand); background:var(--tint); }
+.choices label input { min-height:0; width:18px; height:18px; min-width:18px; flex:none; accent-color:var(--brand); }
+.preview span { align-items:start; flex-direction:column; background:var(--tint); }
+.panel button + button { margin:.5rem; }
+
+.timeline { padding: 0; margin: .75rem 0; }
+.timeline li { list-style: none; flex-wrap: wrap; }
+.timeline time { color: #52627a; font-size: .84rem; }
+.panel summary { cursor: pointer; padding: .85rem 0; color: var(--brand); font-weight: 600; }

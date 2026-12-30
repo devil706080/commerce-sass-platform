@@ -5,7 +5,7 @@ from psycopg.rows import dict_row
 
 from inventory.config.settings import Settings
 from inventory.repositories.database import connect, identifier
-from inventory.domain import InventoryConflict, InventoryNotFound
+from inventory.domain import InventoryConflict, InventoryNotFound, ReplacementUnavailable
 from inventory.api.schemas import (
     AdjustmentCreate,
     BatchCreate,
@@ -352,50 +352,54 @@ class InventoryRepository:
             self._expire(db)
             existing = db.execute(f"SELECT id FROM {self.schema}.reservations WHERE idempotency_key=%s", (payload.idempotency_key,)).fetchone()
             if existing: db.commit(); return self.get_reservation(existing[0])
-            reservation_id = db.execute(f"INSERT INTO {self.schema}.reservations(idempotency_key,source_reference,status,expires_at,actor_subject) VALUES (%s,%s,'ACTIVE',now()+(%s*interval '1 second'),%s) RETURNING id", (payload.idempotency_key, payload.source_reference, payload.ttl_seconds, actor)).fetchone()[0]
-            for line in sorted(payload.lines, key=lambda item: item.sku):
-                item = db.execute(f"SELECT id,on_hand,reserved,damaged FROM {self.schema}.stock_items WHERE sku=%s FOR UPDATE", (line.sku,)).fetchone()
-                if not item: raise InventoryNotFound(f"Inventory SKU {line.sku} not found")
-                batches = db.execute(
-                    f"SELECT id,on_hand,reserved,status,expires_on FROM {self.schema}.batches "
-                    "WHERE stock_item_id=%s ORDER BY expires_on ASC NULLS LAST,created_at,id FOR UPDATE",
-                    (item[0],),
-                ).fetchall()
-                batch_total = sum(batch[1] for batch in batches)
-                batch_reserved = sum(batch[2] for batch in batches)
-                unbatched_reserved = max(0, item[2] - batch_reserved)
-                unbatched_available = max(
-                    0, item[1] - batch_total - unbatched_reserved - item[3]
+            reservation_id = self._reserve(db, payload, actor)
+        return self.get_reservation(reservation_id)
+
+    def _reserve(self, db, payload, actor):
+        reservation_id = db.execute(f"INSERT INTO {self.schema}.reservations(idempotency_key,source_reference,status,expires_at,actor_subject) VALUES (%s,%s,'ACTIVE',now()+(%s*interval '1 second'),%s) RETURNING id", (payload.idempotency_key, payload.source_reference, payload.ttl_seconds, actor)).fetchone()[0]
+        for line in sorted(payload.lines, key=lambda item: item.sku):
+            item = db.execute(f"SELECT id,on_hand,reserved,damaged FROM {self.schema}.stock_items WHERE sku=%s FOR UPDATE", (line.sku,)).fetchone()
+            if not item: raise InventoryNotFound(f"Inventory SKU {line.sku} not found")
+            batches = db.execute(
+                f"SELECT id,on_hand,reserved,status,expires_on FROM {self.schema}.batches "
+                "WHERE stock_item_id=%s ORDER BY expires_on ASC NULLS LAST,created_at,id FOR UPDATE",
+                (item[0],),
+            ).fetchall()
+            batch_total = sum(batch[1] for batch in batches)
+            batch_reserved = sum(batch[2] for batch in batches)
+            unbatched_reserved = max(0, item[2] - batch_reserved)
+            unbatched_available = max(
+                0, item[1] - batch_total - unbatched_reserved - item[3]
+            )
+            eligible = [
+                batch
+                for batch in batches
+                if batch[3] == "AVAILABLE"
+                and (batch[4] is None or batch[4] >= date.today())
+            ]
+            batch_available = sum(batch[1] - batch[2] for batch in eligible)
+            if unbatched_available + batch_available < line.quantity:
+                raise ReplacementUnavailable(f"Insufficient sellable stock for SKU {line.sku}")
+            db.execute(f"UPDATE {self.schema}.stock_items SET reserved=reserved+%s,version=version+1,updated_at=now() WHERE id=%s", (line.quantity, item[0]))
+            db.execute(f"INSERT INTO {self.schema}.reservation_lines(reservation_id,stock_item_id,quantity) VALUES (%s,%s,%s)", (reservation_id, item[0], line.quantity))
+            remaining = line.quantity
+            for batch in eligible:
+                allocated = min(remaining, batch[1] - batch[2])
+                if allocated <= 0:
+                    continue
+                db.execute(
+                    f"UPDATE {self.schema}.batches SET reserved=reserved+%s,updated_at=now() WHERE id=%s",
+                    (allocated, batch[0]),
                 )
-                eligible = [
-                    batch
-                    for batch in batches
-                    if batch[3] == "AVAILABLE"
-                    and (batch[4] is None or batch[4] >= date.today())
-                ]
-                batch_available = sum(batch[1] - batch[2] for batch in eligible)
-                if unbatched_available + batch_available < line.quantity:
-                    raise InventoryConflict(f"Insufficient sellable stock for SKU {line.sku}")
-                db.execute(f"UPDATE {self.schema}.stock_items SET reserved=reserved+%s,version=version+1,updated_at=now() WHERE id=%s", (line.quantity, item[0]))
-                db.execute(f"INSERT INTO {self.schema}.reservation_lines(reservation_id,stock_item_id,quantity) VALUES (%s,%s,%s)", (reservation_id, item[0], line.quantity))
-                remaining = line.quantity
-                for batch in eligible:
-                    allocated = min(remaining, batch[1] - batch[2])
-                    if allocated <= 0:
-                        continue
-                    db.execute(
-                        f"UPDATE {self.schema}.batches SET reserved=reserved+%s,updated_at=now() WHERE id=%s",
-                        (allocated, batch[0]),
-                    )
-                    db.execute(
-                        f"INSERT INTO {self.schema}.reservation_allocations"
-                        "(reservation_id,stock_item_id,batch_id,quantity) VALUES (%s,%s,%s,%s)",
-                        (reservation_id, item[0], batch[0], allocated),
-                    )
-                    remaining -= allocated
-                    if remaining == 0:
-                        break
-            db.commit(); return self.get_reservation(reservation_id)
+                db.execute(
+                    f"INSERT INTO {self.schema}.reservation_allocations"
+                    "(reservation_id,stock_item_id,batch_id,quantity) VALUES (%s,%s,%s,%s)",
+                    (reservation_id, item[0], batch[0], allocated),
+                )
+                remaining -= allocated
+                if remaining == 0:
+                    break
+        return reservation_id
 
     def get_reservation(self, reservation_id: UUID):
         with connect(self.settings) as db:
@@ -414,33 +418,163 @@ class InventoryRepository:
     def transition_reservation(self, reservation_id: UUID, target: str, actor: str):
         with connect(self.settings) as db:
             self._expire(db)
-            reservation = db.execute(f"SELECT status FROM {self.schema}.reservations WHERE id=%s FOR UPDATE", (reservation_id,)).fetchone()
-            if not reservation: raise InventoryNotFound("Reservation not found")
-            if reservation[0] == target: db.commit(); return self.get_reservation(reservation_id)
-            if reservation[0] != "ACTIVE": raise InventoryConflict(f"Reservation is already {reservation[0].lower()}")
-            lines = db.execute(f"SELECT stock_item_id,quantity FROM {self.schema}.reservation_lines WHERE reservation_id=%s ORDER BY stock_item_id FOR UPDATE", (reservation_id,)).fetchall()
-            allocations = db.execute(
+            self._transition(db, reservation_id, target, actor)
+        return self.get_reservation(reservation_id)
+
+    def _transition(self, db, reservation_id, target, actor):
+        reservation = db.execute(f"SELECT status FROM {self.schema}.reservations WHERE id=%s FOR UPDATE", (reservation_id,)).fetchone()
+        if not reservation: raise InventoryNotFound("Reservation not found")
+        if reservation[0] == target: return
+        if reservation[0] != "ACTIVE": raise InventoryConflict(f"Reservation is already {reservation[0].lower()}")
+        lines = db.execute(f"SELECT stock_item_id,quantity FROM {self.schema}.reservation_lines WHERE reservation_id=%s ORDER BY stock_item_id FOR UPDATE", (reservation_id,)).fetchall()
+        allocations = db.execute(
+            f"SELECT batch_id,quantity FROM {self.schema}.reservation_allocations "
+            "WHERE reservation_id=%s ORDER BY batch_id FOR UPDATE",
+            (reservation_id,),
+        ).fetchall()
+        for batch_id, quantity in allocations:
+            if target == "COMMITTED":
+                db.execute(
+                    f"UPDATE {self.schema}.batches SET on_hand=on_hand-%s,reserved=reserved-%s,"
+                    "updated_at=now() WHERE id=%s",
+                    (quantity, quantity, batch_id),
+                )
+            else:
+                db.execute(
+                    f"UPDATE {self.schema}.batches SET reserved=reserved-%s,updated_at=now() WHERE id=%s",
+                    (quantity, batch_id),
+                )
+        for stock_item_id, quantity in lines:
+            if target == "COMMITTED":
+                db.execute(f"UPDATE {self.schema}.stock_items SET on_hand=on_hand-%s,reserved=reserved-%s,version=version+1,updated_at=now() WHERE id=%s", (quantity, quantity, stock_item_id))
+                db.execute(f"INSERT INTO {self.schema}.stock_movements(stock_item_id,movement_type,quantity_delta,reason,source_reference,actor_subject,idempotency_key) VALUES (%s,'RESERVATION_COMMIT',%s,'Committed reservation',%s,%s,%s)", (stock_item_id, -quantity, str(reservation_id), actor, f"commit:{reservation_id}:{stock_item_id}"))
+            else:
+                db.execute(f"UPDATE {self.schema}.stock_items SET reserved=reserved-%s,version=version+1,updated_at=now() WHERE id=%s", (quantity, stock_item_id))
+        db.execute(f"UPDATE {self.schema}.reservations SET status=%s,updated_at=now() WHERE id=%s", (target, reservation_id))
+
+    def cancel_checkout(self, checkout_id: UUID) -> None:
+        reference = f"checkout:{checkout_id}"
+        with connect(self.settings) as db:
+            row = db.execute(
+                f"SELECT id,status FROM {self.schema}.reservations WHERE idempotency_key=%s "
+                "AND source_reference=%s AND actor_subject='checkout' FOR UPDATE",
+                (reference, reference),
+            ).fetchone()
+            if not row:
+                raise InventoryNotFound("Checkout reservation not found")
+            reservation_id, status = row
+            if status in ("RELEASED", "EXPIRED"):
+                return
+            if status not in ("ACTIVE", "COMMITTED"):
+                raise InventoryConflict("Unexpected reservation state")
+            # Lock in the same order as commit. Never reallocate batches or change their hold status.
+            committed = status == "COMMITTED"
+            change = "on_hand=on_hand+%s" if committed else "reserved=reserved-%s"
+            batches = db.execute(
                 f"SELECT batch_id,quantity FROM {self.schema}.reservation_allocations "
-                "WHERE reservation_id=%s ORDER BY batch_id FOR UPDATE",
-                (reservation_id,),
+                "WHERE reservation_id=%s ORDER BY batch_id FOR UPDATE", (reservation_id,),
             ).fetchall()
-            for batch_id, quantity in allocations:
-                if target == "COMMITTED":
+            lines = db.execute(
+                f"SELECT stock_item_id,quantity FROM {self.schema}.reservation_lines "
+                "WHERE reservation_id=%s ORDER BY stock_item_id FOR UPDATE", (reservation_id,),
+            ).fetchall()
+            for batch, quantity in batches:
+                db.execute(f"UPDATE {self.schema}.batches SET {change},updated_at=now() WHERE id=%s",
+                           (quantity, batch))
+            for stock, quantity in lines:
+                db.execute(f"UPDATE {self.schema}.stock_items SET {change},version=version+1,"
+                           "updated_at=now() WHERE id=%s", (quantity, stock))
+                if committed:
                     db.execute(
-                        f"UPDATE {self.schema}.batches SET on_hand=on_hand-%s,reserved=reserved-%s,"
-                        "updated_at=now() WHERE id=%s",
-                        (quantity, quantity, batch_id),
+                        f"INSERT INTO {self.schema}.stock_movements(stock_item_id,movement_type,"
+                        "quantity_delta,reason,source_reference,actor_subject,idempotency_key) "
+                        "VALUES (%s,'ORDER_CANCEL',%s,'Cancelled before dispatch',%s,'orders',%s)",
+                        (stock, quantity, str(reservation_id), f"cancel:{reservation_id}:{stock}"),
                     )
-                else:
-                    db.execute(
-                        f"UPDATE {self.schema}.batches SET reserved=reserved-%s,updated_at=now() WHERE id=%s",
-                        (quantity, batch_id),
-                    )
-            for stock_item_id, quantity in lines:
-                if target == "COMMITTED":
-                    db.execute(f"UPDATE {self.schema}.stock_items SET on_hand=on_hand-%s,reserved=reserved-%s,version=version+1,updated_at=now() WHERE id=%s", (quantity, quantity, stock_item_id))
-                    db.execute(f"INSERT INTO {self.schema}.stock_movements(stock_item_id,movement_type,quantity_delta,reason,source_reference,actor_subject,idempotency_key) VALUES (%s,'RESERVATION_COMMIT',%s,'Committed reservation',%s,%s,%s)", (stock_item_id, -quantity, str(reservation_id), actor, f"commit:{reservation_id}:{stock_item_id}"))
-                else:
-                    db.execute(f"UPDATE {self.schema}.stock_items SET reserved=reserved-%s,version=version+1,updated_at=now() WHERE id=%s", (quantity, stock_item_id))
-            db.execute(f"UPDATE {self.schema}.reservations SET status=%s,updated_at=now() WHERE id=%s", (target, reservation_id))
-            db.commit(); return self.get_reservation(reservation_id)
+            db.execute(f"UPDATE {self.schema}.reservations SET status='RELEASED',updated_at=now() "
+                       "WHERE id=%s", (reservation_id,))
+            db.commit()
+
+    def process_return(self, checkout_id, item):
+        reference = f"checkout:{checkout_id}"
+        with connect(self.settings) as db:
+            actor = "checkout"
+            if item.replacement_shipment:
+                if item.replace or item.refund or not item.restock:
+                    raise InventoryConflict("Invalid replacement shipment action")
+                parent = db.execute(
+                    f"SELECT r.id,s.id FROM {self.schema}.reservations r "
+                    f"JOIN {self.schema}.reservation_lines l ON l.reservation_id=r.id "
+                    f"JOIN {self.schema}.stock_items s ON s.id=l.stock_item_id "
+                    "WHERE r.idempotency_key=%s AND r.source_reference=%s AND r.status='COMMITTED' "
+                    "AND r.actor_subject='checkout' AND s.product_id=%s AND s.sku=%s",
+                    (reference, reference, item.product_id, item.sku),
+                ).fetchone()
+                if not parent:
+                    raise InventoryConflict("Original checkout unavailable")
+                reference = f"return:{parent[0]}:{parent[1]}"
+                actor = "replacement"
+            original = db.execute(
+                f"SELECT r.id,s.id,l.quantity,s.tracking_mode FROM {self.schema}.reservations r "
+                f"JOIN {self.schema}.reservation_lines l ON l.reservation_id=r.id "
+                f"JOIN {self.schema}.stock_items s ON s.id=l.stock_item_id "
+                "WHERE r.idempotency_key=%s AND r.source_reference=%s AND r.status='COMMITTED' "
+                "AND r.actor_subject=%s AND s.product_id=%s AND s.sku=%s FOR UPDATE OF r,s",
+                (reference, reference, actor, item.product_id, item.sku),
+            ).fetchone()
+            if not original or original[2] != item.quantity:
+                raise InventoryConflict("Original stock allocation does not match")
+            reservation, stock, quantity, mode = original
+            key = f"return:{reservation}:{stock}"
+            # Both decisions hold the same original line lock, even after a lost HTTP response.
+            if item.replace or item.refund:
+                converted = db.execute(
+                    f"SELECT 1 FROM {self.schema}.refund_conversions WHERE reservation_id=%s AND stock_item_id=%s",
+                    (reservation, stock),
+                ).fetchone()
+                if converted:
+                    if item.replace:
+                        raise InventoryConflict("Refund already requested")
+                    return
+                previous = db.execute(
+                    f"SELECT status,actor_subject FROM {self.schema}.reservations WHERE idempotency_key=%s",
+                    (key,),
+                ).fetchone()
+                if previous:
+                    if item.refund or previous != ("COMMITTED", "replacement"):
+                        raise InventoryConflict("Conflicting replacement reservation")
+                    return
+                if item.refund:
+                    db.execute(f"INSERT INTO {self.schema}.refund_conversions(reservation_id,stock_item_id) "
+                               "VALUES (%s,%s)", (reservation, stock))
+            if item.replace:
+                payload = ReservationCreate(idempotency_key=key, source_reference=key,
+                                            lines=[{"sku": item.sku, "quantity": quantity}])
+                replacement = self._reserve(db, payload, "replacement")
+                self._transition(db, replacement, "COMMITTED", "replacement")
+            if not item.restock:
+                return
+            if db.execute(f"SELECT 1 FROM {self.schema}.stock_movements WHERE idempotency_key=%s",
+                          (key,)).fetchone():
+                return
+            batches = db.execute(
+                f"SELECT batch_id,quantity FROM {self.schema}.reservation_allocations "
+                "WHERE reservation_id=%s AND stock_item_id=%s ORDER BY batch_id", (reservation, stock),
+            ).fetchall()
+            if mode == "BATCH_EXPIRY" and sum(count for _, count in batches) != quantity:
+                raise InventoryConflict("Missing original batch allocation")
+            for batch, count in batches:
+                if not db.execute(
+                    f"UPDATE {self.schema}.batches SET on_hand=on_hand+%s,updated_at=now() "
+                    "WHERE id=%s AND stock_item_id=%s AND status='AVAILABLE' "
+                    "AND (expires_on IS NULL OR expires_on>=CURRENT_DATE)", (count, batch, stock),
+                ).rowcount:
+                    raise InventoryConflict("Original batch unavailable")
+            db.execute(f"UPDATE {self.schema}.stock_items SET on_hand=on_hand+%s,version=version+1,"
+                       "updated_at=now() WHERE id=%s", (quantity, stock))
+            db.execute(
+                f"INSERT INTO {self.schema}.stock_movements(stock_item_id,movement_type,quantity_delta,"
+                "reason,source_reference,actor_subject,idempotency_key) "
+                "VALUES (%s,'RETURN',%s,'Inspected general product',%s,'orders',%s)",
+                (stock, quantity, reference, key),
+            )

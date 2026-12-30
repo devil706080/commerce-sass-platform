@@ -121,7 +121,7 @@ Online payment, reviews, wishlist, and advanced analytics are outside the seven-
 | 3 | Advanced product search and filtering | Complete locally. Search sync and storefront integrated. Verified both tenants in Chrome, 17 storefront tests passed. Sustained load testing remains under production hardening. |
 | 4 | Prescription management | Control Plane 022 applied locally. Provisioning shows tenant requests separately from clearance. Media checks signed tenant clearance. Media 002 applied to both local tenants. Runtime privileges and cross-tenant database denial verified. Document routes disabled. Submission history and tenant admin queue tested with synthetic data. Local sample-only UI available with MEDIA_SAMPLE_TENANT_ID plus a tenant request. Sample decisions reset on Media restart. Media 003 pending local approval. Real handling and checkout remain disabled. |
 | 5 | Customer profile and saved addresses | Pending |
-| 6 | Returns, cancellations and refunds | Partial |
+| 6 | Returns, cancellations and refunds | COD cancellation, inspection, replacement stock retries and refund requests deployed locally. Admin order history supports date and status filters, newest-first pagination and buyer lookup. RTO with tenant attempt limits, warehouse inspection and stock reconciliation deployed locally. Phase 3 manual COD refunds deployed locally with review, payout claims, receipt references and customer history. Customer browser acceptance and online refunds pending. |
 | 7 | Payment service | Pending |
 | 8 | Shipping and delivery management | Pending |
 | 9 | Invoices and tax management | Pending |

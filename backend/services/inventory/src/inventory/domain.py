@@ -4,3 +4,7 @@ class InventoryConflict(Exception):
 
 class InventoryNotFound(Exception):
     """The requested inventory resource does not exist."""
+
+
+class ReplacementUnavailable(InventoryConflict):
+    pass

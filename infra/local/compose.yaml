@@ -365,6 +365,8 @@ services:
       INVENTORY_DB_PORT: 5432
       INVENTORY_SCHEMA: invfx
       INVENTORY_OIDC_ISSUER: http://localhost:8080/realms/platform-local
+      INVENTORY_RETURNS_TOKEN: ${INVENTORY_RETURNS_TOKEN:-}
+      INVENTORY_CANCELLATION_TOKEN: ${INVENTORY_CANCELLATION_TOKEN:-}
       INVENTORY_OIDC_AUDIENCE: inventory-api
       INVENTORY_OIDC_JWKS_URL: http://keycloak:8080/realms/platform-local/protocol/openid-connect/certs
       TENANT_CONTEXT_SIGNING_SECRET: ${TENANT_CONTEXT_SIGNING_SECRET:?Run scripts/bootstrap_identity.py first}
@@ -487,6 +489,10 @@ services:
       context: ../../backend/services/orders
     environment:
       ORDERS_DB_HOST: postgres
+      CATALOGUE_API_INTERNAL_URL: http://catalogue:8010
+      INVENTORY_API_INTERNAL_URL: http://inventory:8040
+      INVENTORY_RETURNS_TOKEN: ${INVENTORY_RETURNS_TOKEN:-}
+      INVENTORY_CANCELLATION_TOKEN: ${INVENTORY_CANCELLATION_TOKEN:-}
       CONTROL_PLANE_INTERNAL_URL: http://platform-control:8000
       IDENTITY_API_INTERNAL_URL: http://identity-access:8030
       TENANT_CONTEXT_BROKER_TOKEN: ${TENANT_CONTEXT_BROKER_TOKEN:?Run scripts/bootstrap_identity.py first}

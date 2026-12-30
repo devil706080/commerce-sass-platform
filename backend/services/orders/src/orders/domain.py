@@ -4,9 +4,15 @@ from enum import StrEnum
 class OrderStatus(StrEnum):
     PENDING_PAYMENT = "PENDING_PAYMENT"
     CONFIRMED = "CONFIRMED"
+    CANCEL_PENDING = "CANCEL_PENDING"
+    CANCELLED = "CANCELLED"
     PACKED = "PACKED"
     OUT_FOR_DELIVERY = "OUT_FOR_DELIVERY"
     DELIVERED = "DELIVERED"
+    DELIVERY_FAILED = "DELIVERY_FAILED"
+    RTO_IN_TRANSIT = "RTO_IN_TRANSIT"
+    RTO_RECEIVED = "RTO_RECEIVED"
+    RTO_COMPLETED = "RTO_COMPLETED"
 
 
 def next_fulfilment_status(status: OrderStatus) -> OrderStatus | None:

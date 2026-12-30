@@ -8,17 +8,19 @@ import { ProductsWorkspace } from "@/features/catalogue/ProductsWorkspace";
 import { CustomersWorkspace } from "@/features/customers/CustomersWorkspace";
 import { DashboardWorkspace } from "@/features/dashboard/DashboardWorkspace";
 import { InventoryWorkspace } from "@/features/inventory/InventoryWorkspace";
+import { RefundsWorkspace } from "@/features/orders/RefundsWorkspace";
 import { OrdersWorkspace } from "@/features/orders/OrdersWorkspace";
 import { useTenantBrand } from "@/features/tenant/TenantBrandProvider";
 import { getKeycloak } from "@/lib/keycloak";
 
-type View = "dashboard" | "products" | "categories" | "inventory" | "customers" | "orders" | "prescriptions";
+type View = "dashboard" | "products" | "categories" | "inventory" | "customers" | "orders" | "refunds" | "prescriptions";
 const navigation: { id: View; label: string; icon: "chart" | "box" | "tag" | "money" | "grid" | "user" }[] = [
   { id: "dashboard", label: "Dashboard", icon: "chart" },
   { id: "products", label: "Products", icon: "box" },
   { id: "categories", label: "Categories", icon: "tag" },
   { id: "inventory", label: "Inventory", icon: "grid" },
   { id: "orders", label: "Orders", icon: "money" },
+  { id: "refunds", label: "Refunds", icon: "money" },
   { id: "prescriptions", label: "Prescriptions", icon: "grid" },
   { id: "customers", label: "Customers", icon: "user" },
 ];
@@ -46,6 +48,7 @@ export function OperationsWorkspace() {
     prescriptions: ["Prescriptions", "Review customer submissions for this store."],
     customers: ["Customers", "Register and view customers for this storefront."],
     inventory: ["Inventory", "Add stock, review availability and manage expiry exceptions."],
+    refunds: ["Refunds", "Review cash-on-delivery returns and record manual payouts."],
     orders: ["Orders", "Manage deliveries and record cash collection."],
   };
 
@@ -63,6 +66,7 @@ export function OperationsWorkspace() {
       {view === "inventory" && <InventoryWorkspace />}
       {view === "prescriptions" && canReview && <PrescriptionQueue />}
       {view === "customers" && <CustomersWorkspace />}
+      {view === "refunds" && <RefundsWorkspace />}
       {view === "orders" && <OrdersWorkspace />}
     </main>
   </div>;

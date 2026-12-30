@@ -40,6 +40,8 @@ class OrderRepository:
                 return None
             if row["snapshot"].get("payment_method") != "COD":
                 raise PurchaseConflict("Order does not use cash on delivery")
+            if row["status"] in (OrderStatus.CANCEL_PENDING, OrderStatus.CANCELLED):
+                raise PurchaseConflict("Order cancellation has started")
             if row["status"] == OrderStatus.PENDING_PAYMENT:
                 row = self.execute(
                     "UPDATE {schema}.orders SET status='CONFIRMED' WHERE id=%s "
@@ -52,51 +54,128 @@ class OrderRepository:
                 )
             return row
 
+    def begin_cancel(self, order_id, customer, actor, reason):
+        row = self.execute(
+            "SELECT status,snapshot->>'payment_method' AS method,cash_collected_at "
+            "FROM {schema}.orders WHERE id=%s AND (%s::text IS NULL OR snapshot->>'customer_subject'=%s) "
+            "FOR UPDATE", (order_id, customer, customer),
+        ).fetchone()
+        if not row:
+            raise LookupError("Order not found")
+        if row["status"] == OrderStatus.CANCELLED:
+            return None
+        if (row["status"] not in {OrderStatus.PENDING_PAYMENT, OrderStatus.CONFIRMED,
+                                  OrderStatus.PACKED, OrderStatus.CANCEL_PENDING}
+                or row["cash_collected_at"] or row["method"] != "COD"):
+            raise PurchaseConflict("Order cannot be cancelled")
+        keys = self.execute(
+            "SELECT request_key FROM {schema}.order_requests WHERE order_id=%s LIMIT 2", (order_id,),
+        ).fetchall()
+        if len(keys) != 1:
+            raise PurchaseConflict("Order requires stock reconciliation")
+        if row["status"] != OrderStatus.CANCEL_PENDING:
+            self.execute(
+                "UPDATE {schema}.orders SET status='CANCEL_PENDING',cancellation_reason=%s,"
+                "cancellation_actor=%s,cancellation_subject=%s,cancellation_requested_at=now() WHERE id=%s",
+                (reason, "Customer" if customer else "Store", actor, order_id),
+            )
+        return keys[0]["request_key"]
+
+    def finish_cancel(self, order_id, tenant):
+        changed = self.execute(
+            "UPDATE {schema}.orders SET status='CANCELLED',cancelled_at=now() "
+            "WHERE id=%s AND status='CANCEL_PENDING'", (order_id,),
+        ).rowcount
+        if changed:
+            self.execute(
+                "INSERT INTO {schema}.outbox(order_id,event_type,payload) VALUES (%s,'order.cancelled.v1',%s)",
+                (order_id, Jsonb({"order_id": str(order_id), "tenant_id": tenant})),
+            )
+
     def with_requests(self, rows):
         if not rows:
             return rows
         by_id = {row["id"]: row for row in rows}
         for row in rows:
             row["requests"] = []
-        requests = self.execute(
-            "SELECT order_id,sku,kind,message,rating FROM {schema}.customer_requests WHERE order_id=ANY(%s) "
-            "ORDER BY created_at", (list(by_id),),
+        staff = "delivery_attempt" in rows[0]
+        events = self.execute(
+            "SELECT order_id,attempt,action,reason,sku,disposition,recorded_at "
+            "FROM {schema}.delivery_history WHERE order_id=ANY(%s) ORDER BY recorded_at", (list(by_id),),
         ).fetchall()
+        for event in events:
+            if staff or event["action"] != "INSPECT":
+                by_id[event.pop("order_id")].setdefault("delivery_history", []).append(event)
+        requests = self.execute(
+            "SELECT r.order_id,r.sku,r.kind,r.message,r.rating,h.reason,h.disposition,h.replacement_id,"
+            "CASE WHEN r.kind IN ('return','replacement') THEN COALESCE(h.stage,'REQUESTED') END AS stage,"
+            "COALESCE(h.recorded_at,r.created_at) AS updated_at "
+            "FROM {schema}.customer_requests r LEFT JOIN LATERAL ("
+            "SELECT stage,reason,disposition,recorded_at,replacement_id FROM {schema}.return_history "
+            "WHERE order_id=r.order_id AND sku=r.sku AND kind=r.kind ORDER BY sequence DESC LIMIT 1"
+            ") h ON true WHERE r.order_id=ANY(%s) ORDER BY r.created_at", (list(by_id),),
+        ).fetchall()
+        refunds = {}
+        if any(r["stage"] in {"COMPLETED", "REFUND_REQUESTED"} for r in requests):
+            for refund in self.execute(
+                "SELECT order_id,sku,amount_minor,currency,created_at,stage,reason,reference,recorded_at "
+                "FROM {schema}.cod_refunds f LEFT JOIN {schema}.refund_events e ON e.refund_id=f.id "
+                "WHERE f.order_id=ANY(%s) ORDER BY e.sequence", (list(by_id),),
+            ).fetchall():
+                info = refunds.setdefault((refund["order_id"], refund["sku"]), {
+                    "amount_minor": refund["amount_minor"], "stage": "PENDING",
+                    "history": [{"stage": "PENDING", "recorded_at": refund["created_at"]}],
+                })
+                if refund["stage"]:
+                    info.update(stage=refund["stage"], reason=refund["reason"], reference=refund["reference"])
+                    info["history"].append({"stage": refund["stage"], "recorded_at": refund["recorded_at"]})
         for item in requests:
+            if item["kind"] in {"return", "replacement"}:
+                item["refund"] = refunds.get((item["order_id"], item["sku"]))
             by_id[item.pop("order_id")]["requests"].append(item)
         return rows
 
-    def list_orders(self, cursor: UUID | None, limit: int) -> list[dict]:
+    def list_orders(self, cursor: UUID | None, limit: int, start=None, end=None, status=None) -> list[dict]:
         return self.with_requests(self.execute(
-            "SELECT id,status,snapshot,cash_collected_at FROM {schema}.orders "
-            "WHERE %s::uuid IS NULL OR (created_at,id) < "
-            "(SELECT created_at,id FROM {schema}.orders WHERE id=%s) "
+            "SELECT id,created_at,status,snapshot,delivery_attempt,cash_collected_at,cancellation_reason,cancellation_actor,cancelled_at "
+            "FROM {schema}.orders WHERE (%s::uuid IS NULL OR (created_at,id) < "
+            "(SELECT created_at,id FROM {schema}.orders WHERE id=%s)) "
+            "AND (%s::timestamptz IS NULL OR created_at >= %s) "
+            "AND (%s::timestamptz IS NULL OR created_at < %s) "
+            "AND (%s::text IS NULL OR status = %s) "
             "ORDER BY created_at DESC,id DESC LIMIT %s",
-            (cursor, cursor, limit),
+            (cursor, cursor, start, start, end, end, status, status, limit),
         ).fetchall())
 
-    def fulfil(self, order_id: UUID, target: OrderStatus | None) -> dict | None:
+    def fulfil(self, order_id: UUID, target: OrderStatus | None, attempt: int = 1) -> dict | None:
         with self.connection.transaction():
             row = self.execute(
-                "SELECT id,status,snapshot,cash_collected_at FROM {schema}.orders WHERE id=%s FOR UPDATE",
+                "SELECT id,status,snapshot,cash_collected_at,delivery_attempt FROM {schema}.orders WHERE id=%s FOR UPDATE",
                 (order_id,),
             ).fetchone()
             if row is None:
                 return None
-            if row["snapshot"].get("payment_method") != "COD":
+            method = row["snapshot"].get("payment_method")
+            if method != "COD" and (target is None or method != "REPLACEMENT"):
                 raise PurchaseConflict("Order does not use cash on delivery")
             if target is None:
                 if row["status"] != OrderStatus.DELIVERED:
                     raise PurchaseConflict("Cash collection requires a delivered order")
-                return self.execute(
+                collected = self.execute(
                     "UPDATE {schema}.orders SET cash_collected_at=COALESCE(cash_collected_at,now()) "
                     "WHERE id=%s RETURNING id,status,snapshot,cash_collected_at", (order_id,),
                 ).fetchone()
+                self.queue_refunds(order_id)
+                return collected
+            if target == OrderStatus.DELIVERED and row["delivery_attempt"] != attempt:
+                raise PurchaseConflict("Delivery attempt changed. Refresh orders.")
             if row["status"] == target:
                 return row
             if next_fulfilment_status(row["status"]) != target:
                 raise PurchaseConflict("Invalid fulfilment transition")
-            if target == OrderStatus.DELIVERED:
+                self.queue_refunds(order_id)
+                return collected
+            if target == OrderStatus.DELIVERED and method == "COD":
                 return self.execute(
                     "UPDATE {schema}.orders SET status='DELIVERED',delivered_at=now(),return_deadlines=("
                     "SELECT jsonb_object_agg(l->>'sku',now()+make_interval(days=>COALESCE(p.return_days,10))) "
@@ -125,6 +204,8 @@ class OrderRepository:
             ).fetchone()
             if row is None:
                 raise PurchaseConflict("Stock reservation expired")
+            if row["status"] in (OrderStatus.CANCELLED, OrderStatus.CANCEL_PENDING):
+                raise PurchaseConflict("Order cancellation has started")
             if row["snapshot"] != snapshot:
                 raise PurchaseConflict("Quote already used with a different snapshot")
 
@@ -171,6 +252,94 @@ class OrderRepository:
             raise PurchaseConflict("A request or feedback has already been submitted")
         return True
 
+    def delivery_limit(self, maximum=None):
+        if maximum is not None:
+            self.execute("UPDATE {schema}.delivery_policy SET max_attempts=%s WHERE singleton", (maximum,))
+        return self.execute("SELECT max_attempts FROM {schema}.delivery_policy WHERE singleton", ()).fetchone()["max_attempts"]
+
+    def delivery_state(self, order_id):
+        row = self.execute(
+            "SELECT status,delivery_attempt,snapshot,cash_collected_at FROM {schema}.orders WHERE id=%s FOR UPDATE",
+            (order_id,),
+        ).fetchone()
+        if not row:
+            raise LookupError("Order unavailable")
+        events = self.execute(
+            "SELECT action,attempt,sku,disposition,reason FROM {schema}.delivery_history WHERE order_id=%s",
+            (order_id,),
+        ).fetchall()
+        return row, events
+
+    def change_delivery(self, order_id, change, staff_id, status):
+        self.execute(
+            "INSERT INTO {schema}.delivery_history(order_id,attempt,action,reason,sku,disposition,staff_id) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s)",
+            (order_id, change.attempt, change.action, change.reason, change.sku or "", change.disposition, staff_id),
+        )
+        self.execute(
+            "UPDATE {schema}.orders SET status=%s,delivery_attempt=%s WHERE id=%s",
+            (status, change.attempt + int(change.action == "RETRY"), order_id),
+        )
+
+    def lock_return(self, order_id, sku):
+        order = self.execute(
+            "SELECT status FROM {schema}.orders WHERE id=%s FOR UPDATE", (order_id,),
+        ).fetchone()
+        if not order or order["status"] != OrderStatus.DELIVERED:
+            return None
+        return self.execute(
+            "SELECT r.kind, COALESCE(h.stage,'REQUESTED') AS stage, h.disposition, h.reason "
+            "FROM {schema}.customer_requests r LEFT JOIN LATERAL ("
+            "SELECT stage, disposition, reason FROM {schema}.return_history "
+            "WHERE order_id=r.order_id AND sku=r.sku ORDER BY sequence DESC LIMIT 1"
+            ") h ON true WHERE r.order_id=%s AND r.sku=%s AND r.kind IN ('return','replacement')",
+            (order_id, sku),
+        ).fetchone()
+
+    def return_line(self, order_id, sku):
+        keys = self.execute(
+            "SELECT request_key FROM {schema}.order_requests WHERE order_id=%s LIMIT 2", (order_id,),
+        ).fetchall()
+        snapshot = self.get(order_id)["snapshot"]
+        lines = [line for line in snapshot["lines"] if line["sku"] == sku]
+        if len(keys) != 1 or len(lines) != 1 or snapshot.get("payment_method") != "COD":
+            raise PurchaseConflict("Order requires stock reconciliation")
+        return keys[0]["request_key"], snapshot, lines[0]
+
+    def create_replacement(self, order_id, snapshot, line, tenant):
+        replacement = {
+            "replacement_for": str(order_id), "customer_subject": snapshot["customer_subject"],
+            "currency": snapshot["currency"], "delivery_address": snapshot.get("delivery_address"),
+            "payment_method": "REPLACEMENT", "lines": [dict(line, unit_price_minor=0, tax_minor=0)],
+            "subtotal_minor": 0, "delivery_minor": 0, "total_minor": 0, "tax_minor": 0,
+        }
+        child = self.execute(
+            "INSERT INTO {schema}.orders(quote_id,status,snapshot) "
+            "VALUES(gen_random_uuid(),'CONFIRMED',%s) RETURNING id", (Jsonb(replacement),),
+        ).fetchone()["id"]
+        self.execute(
+            "INSERT INTO {schema}.outbox(order_id,event_type,payload) VALUES (%s,'order.replacement.v1',%s)",
+            (child, Jsonb({"tenant_id": str(tenant), "order_id": str(child), "original_id": str(order_id)})),
+        )
+        return child
+
+    def record_return(self, order_id, kind, change, staff_id, replacement_id=None):
+        self.execute(
+            "INSERT INTO {schema}.return_history(order_id,sku,kind,stage,disposition,reason,staff_id,replacement_id) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+            (order_id, change.sku, kind, change.stage, change.disposition, change.reason, staff_id, replacement_id),
+        )
+
+        if change.stage in {"COMPLETED", "REFUND_REQUESTED"}:
+            self.queue_refunds(order_id)
+
+    def queue_refunds(self, order_id):
+        self.execute(
+            "INSERT INTO {schema}.cod_refunds(order_id,sku,amount_minor,currency) "
+            "SELECT * FROM {schema}.eligible_cod_refunds WHERE order_id=%s "
+            "ON CONFLICT (order_id,sku) DO NOTHING", (order_id,),
+        )
+
     def review_summaries(self, product_ids):
         return self.execute(
             "SELECT product_id, count(*) AS count, round(avg(rating), 1)::float AS average "
@@ -192,7 +361,7 @@ class OrderRepository:
 
     def customer_orders(self, subject, order_id, cursor, limit, q, days, unshipped):
         return self.with_requests(self.execute(
-            "SELECT id,created_at,status,snapshot,return_deadlines FROM {schema}.orders "
+            "SELECT id,created_at,status,snapshot,return_deadlines,cancellation_reason,cancellation_actor,cancelled_at FROM {schema}.orders "
             "WHERE snapshot->>'customer_subject'=%s AND (%s::uuid IS NULL OR id=%s) "
             "AND (%s=0 OR created_at >= now()-make_interval(days => %s)) "
             "AND (NOT %s OR status IN ('PENDING_PAYMENT','CONFIRMED','PACKED')) "

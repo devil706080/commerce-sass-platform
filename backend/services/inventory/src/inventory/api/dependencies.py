@@ -1,3 +1,5 @@
+import hmac
+import os
 import json
 from pathlib import Path
 from urllib.parse import quote_plus
@@ -62,3 +64,34 @@ def _resolve_context(
         request.state.tenant_id = str(claims["tenant_id"])
     except (jwt.PyJWTError, KeyError, OSError, TypeError, ValueError, json.JSONDecodeError):
         raise HTTPException(status_code=401, detail="Invalid tenant context") from None
+
+
+def cancellation_context(
+    request: Request,
+    tenant_id: str,
+    tenant_context: str = Header("", alias="X-Tenant-Context"),
+    credential: str = Header("", alias="X-Cancellation-Token"),
+    channel: str = Header("", alias="X-Order-Channel"),
+) -> None:
+    expected = os.getenv("INVENTORY_CANCELLATION_TOKEN")
+    if not expected or not hmac.compare_digest(expected.encode(), credential.encode()):
+        raise HTTPException(403, "Orders service required")
+    audiences = {"tenant_admin": "inventory-api", "checkout": "inventory-reservations-api"}
+    if channel not in audiences:
+        raise HTTPException(403, "Invalid order channel")
+    _resolve_context(request, tenant_context, audiences[channel], channel)
+    if request.state.tenant_id != tenant_id:
+        raise HTTPException(403, "Order tenant mismatch")
+
+
+def return_context(
+    request: Request, tenant_id: str,
+    tenant_context: str = Header("", alias="X-Tenant-Context"),
+    credential: str = Header("", alias="X-Returns-Token"),
+):
+    expected = os.getenv("INVENTORY_RETURNS_TOKEN")
+    if not expected or not hmac.compare_digest(expected.encode(), credential.encode()):
+        raise HTTPException(403, "Orders service required")
+    _resolve_context(request, tenant_context, "inventory-api", "tenant_admin")
+    if request.state.tenant_id != tenant_id:
+        raise HTTPException(403, "Order tenant mismatch")

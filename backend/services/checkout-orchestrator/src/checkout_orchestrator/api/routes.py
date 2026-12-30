@@ -102,17 +102,28 @@ def customer_orders(config: Config, order_id: UUID | None = None, cursor: UUID |
 
 @router.post("/api/v1/customer-orders/{order_id}/requests", status_code=201)
 def order_request(order_id: UUID, payload: dict, config: Config, principal=Depends(access)):
+    return forward_action(order_id, payload, config, principal, "requests")
+
+
+@router.post("/api/v1/customer-orders/{order_id}/cancel")
+def cancel_order(order_id: UUID, payload: dict, config: Config, principal=Depends(access)):
+    return forward_action(order_id, payload, config, principal, "cancel")
+
+
+def forward_action(order_id, payload, config, principal, action):
     tenant, subject, token = principal
     try:
         with httpx.Client(timeout=5) as client:
             gateway = CommerceGateway(client, config, tenant, token)
-            result = client.post(f"{str(config.orders_api_internal_url).rstrip('/')}/_internal/customer-orders/{order_id}/requests",
+            result = client.post(f"{str(config.orders_api_internal_url).rstrip('/')}/_internal/customer-orders/{order_id}/{action}",
                                  json=payload, headers={
                                      "X-Customer-Subject": subject,
                                      "X-Tenant-Context": gateway.context("orders", "orders-api", "checkout"),
                                      "X-Orders-Checkout-Token": config.orders_checkout_token.get_secret_value(),
                                  })
             if result.status_code in (404, 409, 422):
+                if action == "cancel":
+                    raise HTTPException(result.status_code, "Cancellation unavailable. Refresh your orders.")
                 raise HTTPException(result.status_code, "Order request unavailable or already submitted")
             result.raise_for_status()
             return result.json()

@@ -52,6 +52,10 @@ def repository():
         with psycopg.connect(migrator_url, autocommit=True) as connection:
             if context.reservation_ids:
                 connection.execute(
+                    f"DELETE FROM {schema_name}.refund_conversions WHERE reservation_id=ANY(%s)",
+                    (context.reservation_ids,),
+                )
+                connection.execute(
                     f"DELETE FROM {schema_name}.reservation_allocations WHERE reservation_id=ANY(%s)",
                     (context.reservation_ids,),
                 )
@@ -233,3 +237,99 @@ def test_batch_preference_keeps_existing_stock(repository):
     assert repo.available_quantities([simple["product_id"], existing["product_id"]]) == {
         simple["product_id"]: 0, existing["product_id"]: 0,
     }
+
+
+@pytest.mark.parametrize("commit", [False, True])
+def test_checkout_cancellation_restores_exact_batch_once(repository, commit):
+    repo = repository.repository
+    item = _stock(repository, f"CANCEL-{uuid4().hex[:8]}")
+    batch = repo.create_batch(item["id"], BatchCreate(
+        lot_number="TEST", quantity=7, expires_on=date.today() + timedelta(days=30),
+        idempotency_key=f"receipt-{uuid4()}"), "test")
+    repository.batch_ids.append(batch["id"])
+    key = uuid4()
+    ref = f"checkout:{key}"
+    reservation = repo.reserve(ReservationCreate(
+        idempotency_key=ref, source_reference=ref, lines=[{"sku": item["sku"], "quantity": 3}]
+    ), "checkout")
+    repository.reservation_ids.append(reservation["id"])
+    if commit:
+        repo.transition_reservation(reservation["id"], "COMMITTED", "checkout")
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        list(pool.map(repo.cancel_checkout, [key] * 3))
+    with psycopg.connect(os.environ["INVENTORY_TEST_RUNTIME_DATABASE_URL"]) as db:
+        for table, record in [("batches", batch), ("stock_items", item)]:
+            assert db.execute(f"SELECT on_hand,reserved FROM {repo.schema}.{table} WHERE id=%s",
+                              (record["id"],)).fetchone() == (7, 0)
+        assert db.execute(f"SELECT count(*) FROM {repo.schema}.stock_movements "
+                          "WHERE stock_item_id=%s AND movement_type='ORDER_CANCEL'",
+                          (item["id"],)).fetchone()[0] == int(commit)
+
+
+@pytest.mark.parametrize("replace,restock", [(True, False), (True, True), (False, True)])
+def test_return_once(repository, replace, restock):
+    from inventory.api.schemas import ReturnItem
+
+    repo = repository.repository
+    item = _stock(repository, f"RETURN-{uuid4().hex[:8]}")
+    batch = repo.create_batch(item["id"], BatchCreate(
+        lot_number="RET", quantity=7, expires_on=date.today() + timedelta(days=30),
+        idempotency_key=f"receipt-{uuid4()}"), "test")
+    repository.batch_ids.append(batch["id"])
+    key = uuid4()
+    ref = f"checkout:{key}"
+    reservation = repo.reserve(ReservationCreate(
+        idempotency_key=ref, source_reference=ref, lines=[{"sku": item["sku"], "quantity": 3}]
+    ), "checkout")
+    repository.reservation_ids.append(reservation["id"])
+    repo.transition_reservation(reservation["id"], "COMMITTED", "checkout")
+    payload = ReturnItem(product_id=item["product_id"], sku=item["sku"], quantity=3,
+                         replace=replace, restock=restock)
+    with pytest.raises(InventoryConflict):
+        repo.process_return(key, payload.model_copy(update={"quantity": 2}))
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        list(pool.map(lambda _: repo.process_return(key, payload), range(3)))
+    with psycopg.connect(os.environ["INVENTORY_TEST_RUNTIME_DATABASE_URL"]) as db:
+        if replace:
+            repository.reservation_ids.append(db.execute(
+                f"SELECT id FROM {repo.schema}.reservations WHERE idempotency_key=%s",
+                (f"return:{reservation['id']}:{item['id']}",)).fetchone()[0])
+        for table, record in [("batches", batch), ("stock_items", item)]:
+            assert db.execute(f"SELECT on_hand,reserved FROM {repo.schema}.{table} WHERE id=%s",
+                              (record["id"],)).fetchone() == (4 + 3 * restock - 3 * replace, 0)
+
+    if replace:
+        with pytest.raises(InventoryConflict):
+            repo.process_return(key, payload.model_copy(update={"replace": False, "refund": True}))
+        rto = payload.model_copy(update={"replace": False, "restock": True, "replacement_shipment": True})
+        repo.process_return(key, rto)
+        repo.process_return(key, rto)
+        assert repo.list_stock(item["sku"])[0]["available"] == 4 + 3 * restock
+
+
+def test_replacement_shortage_and_refund_conversion(repository):
+    from inventory.api.schemas import ReturnItem
+    from inventory.domain import ReplacementUnavailable
+
+    repo = repository.repository
+    item = _stock(repository, f"SHORT-{uuid4().hex[:8]}")
+    batch = repo.create_batch(item["id"], BatchCreate(
+        lot_number="SHORT", quantity=1, expires_on=date.today() + timedelta(days=30),
+        idempotency_key=f"receipt-{uuid4()}"), "test")
+    repository.batch_ids.append(batch["id"])
+    key = uuid4()
+    ref = f"checkout:{key}"
+    original = repo.reserve(ReservationCreate(
+        idempotency_key=ref, source_reference=ref, lines=[{"sku": item["sku"], "quantity": 1}]
+    ), "checkout")
+    repository.reservation_ids.append(original["id"])
+    repo.transition_reservation(original["id"], "COMMITTED", "checkout")
+    payload = ReturnItem(product_id=item["product_id"], sku=item["sku"], quantity=1,
+                         replace=True, restock=True)
+    with pytest.raises(ReplacementUnavailable):
+        repo.process_return(key, payload)
+    for _ in range(2):
+        repo.process_return(key, payload.model_copy(update={"replace": False, "refund": True}))
+    with pytest.raises(InventoryConflict):
+        repo.process_return(key, payload)
+    assert repo.list_stock(item["sku"])[0]["available"] == 1

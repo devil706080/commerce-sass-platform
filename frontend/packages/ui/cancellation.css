@@ -1,0 +1,9 @@
+.order-cancel { margin-block: 1rem .25rem; font-size: .9rem; }
+.order-cancel > summary { cursor: pointer; color: #a32727; width: fit-content; }
+.order-cancel form { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; padding-block: .75rem; }
+.order-cancel select, .order-cancel button { width: auto; max-width: 100%; font: inherit; padding: .6rem .9rem; border: 1px solid #cbd5e1; border-radius: .65rem; background: white; color: inherit; }
+.order-cancel button { cursor: pointer; }
+.order-cancel button[type="submit"] { color: white; background: #aa2424; border-color: transparent; }
+.order-cancel button:disabled { opacity: .6; cursor: wait; }
+.order-cancel [role="alert"] { color: #a32727; }
+@media print { .order-cancel { display: none; } }
