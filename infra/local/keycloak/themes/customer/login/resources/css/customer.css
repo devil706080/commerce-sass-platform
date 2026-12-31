@@ -1,0 +1,21 @@
+body, .pf-v5-c-login {
+  background: radial-gradient(ellipse at top left, #def6f2, transparent 50%), #f4f8fc;
+  color: #152b46;
+  font-family: system-ui, sans-serif;
+}
+#kc-header, .pf-v5-c-login__header { display: none; }
+.pf-v5-c-login__container { max-width: 32rem; margin: auto; }
+.pf-v5-c-login__main {
+  background: white; color: #152b46; overflow: hidden;
+  border-radius: 22px; border: 1px solid #dce7f0; box-shadow: 0 16px 54px #193a6112;
+}
+#kc-page-title { font-weight: 650; font-size: 1.5rem; letter-spacing: -.025em; }
+.pf-v5-c-form-control { border-radius: 10px; overflow: hidden; }
+.pf-v5-c-button.pf-m-primary, #kc-login {
+  background: #0b659f; color: white; border-radius: 12px; min-height: 46px; font-weight: 600;
+}
+.pf-v5-c-button.pf-m-primary:hover { background: #084e7b; }
+@media(max-width: 520px) {
+  .pf-v5-c-login { padding: 12px; }
+  .pf-v5-c-login__main { border-radius: 16px; }
+}

@@ -65,8 +65,6 @@ def main() -> int:
     values = {
         "POSTGRES_HOST_PORT": "5432",
         "REDIS_HOST_PORT": "6379",
-        "MAILPIT_SMTP_PORT": "1025",
-        "MAILPIT_UI_PORT": "8025",
         "RABBITMQ_AMQP_PORT": "5672",
         "RABBITMQ_MANAGEMENT_PORT": "15672",
         "RABBITMQ_DEFAULT_USER": "local_dev",

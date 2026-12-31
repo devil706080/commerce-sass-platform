@@ -15,6 +15,7 @@ services:
       - "127.0.0.1:8080:8080"
     volumes:
       - keycloak_data:/opt/keycloak/data
+      - ./keycloak/themes/customer:/opt/keycloak/themes/customer:ro
       - ./keycloak/platform-local-realm.json:/opt/keycloak/data/import/platform-local-realm.json:ro
     security_opt:
       - no-new-privileges:true
@@ -140,6 +141,14 @@ services:
     build:
       context: ../../backend/services/identity-access
     environment:
+      NOTIFICATIONS_LOOKUP_TOKEN: ${NOTIFICATIONS_LOOKUP_TOKEN:-}
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Run scripts/bootstrap_local.py first}
+      REDIS_TLS: "false"
+      SIGN_IN_LOOKUPS_PER_MINUTE: ${SIGN_IN_LOOKUPS_PER_MINUTE:-120}
+      EMAIL_SIGNUP_ENABLED: ${EMAIL_SIGNUP_ENABLED:-false}
+      GOOGLE_SIGN_IN_ENABLED: ${GOOGLE_SIGN_IN_ENABLED:-false}
+      KEYCLOAK_STOREFRONT_CLIENT_ID: ${KEYCLOAK_STOREFRONT_CLIENT_ID:-storefront}
       IDENTITY_DB_HOST: postgres
       IDENTITY_DB_PORT: 5432
       IDENTITY_SCHEMA: identity
@@ -170,6 +179,11 @@ services:
       context: ../../backend/services/identity-access
     command: ["python", "-m", "identity_access.services.keycloak_sync"]
     environment:
+      EMAIL_SIGNUP_ENABLED: ${EMAIL_SIGNUP_ENABLED:-false}
+      GOOGLE_SIGN_IN_ENABLED: ${GOOGLE_SIGN_IN_ENABLED:-false}
+      KEYCLOAK_CUSTOMER_THEME: customer
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       KEYCLOAK_INTERNAL_URL: http://keycloak:8080
       KEYCLOAK_REALM: ${KEYCLOAK_REALM:-platform-local}
       KEYCLOAK_TENANT_ADMIN_CLIENT_ID: ${KEYCLOAK_TENANT_ADMIN_CLIENT_ID:-tenant-admin}
@@ -261,6 +275,7 @@ services:
         NEXT_PUBLIC_KEYCLOAK_CLIENT_ID: ${KEYCLOAK_TENANT_ADMIN_CLIENT_ID:-tenant-admin}
     environment:
       CONTROL_PLANE_INTERNAL_URL: http://platform-control:8000
+      NOTIFICATIONS_API_INTERNAL_URL: ${NOTIFICATIONS_API_INTERNAL_URL:-http://notifications:8080}
       IDENTITY_API_INTERNAL_URL: http://identity-access:8030
       CATALOGUE_API_INTERNAL_URL: http://catalogue:8010
       INVENTORY_API_INTERNAL_URL: http://inventory:8040
@@ -321,10 +336,13 @@ services:
       context: ../../frontend
       dockerfile: apps/storefront/Dockerfile
       args:
+        NEXT_PUBLIC_EMAIL_SIGNUP_ENABLED: ${EMAIL_SIGNUP_ENABLED:-false}
+        NEXT_PUBLIC_GOOGLE_SIGN_IN_ENABLED: ${GOOGLE_SIGN_IN_ENABLED:-false}
         NEXT_PUBLIC_KEYCLOAK_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}
         NEXT_PUBLIC_KEYCLOAK_REALM: ${KEYCLOAK_REALM:-platform-local}
         NEXT_PUBLIC_KEYCLOAK_CLIENT_ID: ${KEYCLOAK_STOREFRONT_CLIENT_ID:-storefront}
     environment:
+      NOTIFICATIONS_API_INTERNAL_URL: ${NOTIFICATIONS_API_INTERNAL_URL:-http://notifications:8080}
       IDENTITY_API_INTERNAL_URL: http://identity-access:8030
       INVENTORY_API_INTERNAL_URL: http://inventory:8040
       SEARCH_API_INTERNAL_URL: ${SEARCH_API_INTERNAL_URL:-http://search-discovery:8080}
@@ -511,6 +529,37 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  orders-notification-relay:
+    profiles: ["notifications"]
+    build:
+      context: ../../backend/services/orders
+    command: ["/app/.venv/bin/python", "-m", "orders.workers.notifications"]
+    healthcheck:
+      test: ["CMD", "/app/.venv/bin/python", "-c", "import time,os;assert time.time()-os.stat('/tmp/relay-heartbeat').st_mtime<120"]
+    environment:
+      NOTIFICATIONS_LOOKUP_TOKEN: ${NOTIFICATIONS_LOOKUP_TOKEN:-}
+      NOTIFICATIONS_ORDERS_TOKEN: ${NOTIFICATIONS_ORDERS_TOKEN:-}
+      NOTIFICATIONS_API_INTERNAL_URL: ${NOTIFICATIONS_API_INTERNAL_URL:-http://notifications:8080}
+      ORDERS_RELAY_WORKERS: ${ORDERS_RELAY_WORKERS:-2}
+      ORDERS_DB_HOST: postgres
+      CONTROL_PLANE_INTERNAL_URL: http://platform-control:8000
+      IDENTITY_API_INTERNAL_URL: http://identity-access:8030
+      TENANT_CONTEXT_BROKER_TOKEN: ${TENANT_CONTEXT_BROKER_TOKEN:?Run scripts/bootstrap_identity.py first}
+      ORDERS_CHECKOUT_TOKEN: ${ORDERS_CHECKOUT_TOKEN:-}
+      TENANT_CONTEXT_SIGNING_SECRET: ${TENANT_CONTEXT_SIGNING_SECRET:?Run scripts/bootstrap_identity.py first}
+    volumes:
+      - provisioned_secrets:/var/lib/platform-secrets:ro
+    group_add:
+      - "${PROVISIONED_SECRETS_READER_GID:?Configure PROVISIONED_SECRETS_READER_GID in .env}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      platform-control:
+        condition: service_healthy
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+
   pricing:
     profiles: ["pricing"]
     build:
@@ -582,12 +631,47 @@ services:
       retries: 20
       start_period: 5s
 
-  mailpit:
-    image: ghcr.io/axllent/mailpit:v1.33.1
+  notifications: &notifications
+    profiles: ["notifications"]
+    build:
+      context: ../../backend/services/notifications
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"
-      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
+    environment:
+      <<: &notification-db
+        NOTIFICATIONS_DB_HOST: ${NOTIFICATIONS_DB_HOST:-postgres}
+        NOTIFICATIONS_DB_PORT: ${NOTIFICATIONS_DB_PORT:-5432}
+        NOTIFICATIONS_DB_SSLMODE: ${NOTIFICATIONS_DB_SSLMODE:-prefer}
+        PROVISIONED_SECRETS_DIR: /var/lib/platform-secrets
+        TENANT_CONTEXT_SIGNING_SECRET: ${TENANT_CONTEXT_SIGNING_SECRET:?Missing signing secret}
+      IDENTITY_API_INTERNAL_URL: ${IDENTITY_API_INTERNAL_URL:-http://identity-access:8030}
+      NOTIFICATIONS_ORDERS_TOKEN: ${NOTIFICATIONS_ORDERS_TOKEN:-}
+    volumes:
+      - provisioned_secrets:/var/lib/platform-secrets:ro
+    group_add:
+      - "${PROVISIONED_SECRETS_READER_GID:?Missing secrets group}"
+    security_opt:
+      - no-new-privileges:true
+
+  notifications-worker:
+    <<: *notifications
+    command: ["/app/.venv/bin/python", "-m", "notifications.workers.main"]
+    healthcheck:
+      disable: true
+    environment:
+      <<: *notification-db
+      CONTROL_PLANE_INTERNAL_URL: ${CONTROL_PLANE_INTERNAL_URL:-http://platform-control:8000}
+      TENANT_CONTEXT_BROKER_TOKEN: ${TENANT_CONTEXT_BROKER_TOKEN:?Missing broker token}
+      NOTIFICATIONS_MQ_HOST: ${NOTIFICATIONS_MQ_HOST:-rabbitmq}
+      NOTIFICATIONS_MQ_VHOST: ${NOTIFICATIONS_MQ_VHOST:-notifications}
+      NOTIFICATIONS_MQ_USER: ${NOTIFICATIONS_MQ_USER:-notifications}
+      NOTIFICATIONS_MQ_PASSWORD: ${NOTIFICATIONS_MQ_PASSWORD:-}
+      NOTIFICATIONS_MQ_TLS: ${NOTIFICATIONS_MQ_TLS:-false}
+      NOTIFICATIONS_MQ_PORT: ${NOTIFICATIONS_MQ_PORT:-5672}
+      NOTIFICATIONS_WORKERS: ${NOTIFICATIONS_WORKERS:-2}
+      NOTIFICATIONS_BATCH_SIZE: ${NOTIFICATIONS_BATCH_SIZE:-100}
+      NOTIFICATIONS_POLL_SECONDS: ${NOTIFICATIONS_POLL_SECONDS:-10}
+      NOTIFICATIONS_MAX_ATTEMPTS: ${NOTIFICATIONS_MAX_ATTEMPTS:-5}
+      NOTIFICATIONS_LEASE_SECONDS: ${NOTIFICATIONS_LEASE_SECONDS:-120}
 
   rabbitmq:
     image: rabbitmq:4.4.0-management

@@ -25,9 +25,10 @@ AUDIENCES: dict[ServiceKey, str] = {
     "orders": "orders-api",
     "checkout": "checkout-api",
     "search": "search-api",
+    "notifications": "notifications-api",
 }
 STOREFRONT_SERVICE_KEYS: frozenset[str] = frozenset(
-    {"catalogue_fixture", "cart", "pricing", "media_fixture", "inventory_fixture", "checkout", "identity_access", "search"}
+    {"catalogue_fixture", "cart", "pricing", "media_fixture", "inventory_fixture", "checkout", "identity_access", "search", "notifications"}
 )
 
 

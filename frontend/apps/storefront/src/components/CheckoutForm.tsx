@@ -1,12 +1,13 @@
 "use client";
 
+import { EmailAccess } from "./EmailAccess";
 import { DeliveryFields } from "@/components/DeliveryFields";
 
 import { emptyAddress, newAddress, normalizePhone, profileRequest, type SavedAddress } from "@/lib/profile";
 import { useStoreCart } from "./CartActions";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { customerSession, customerAccessToken, signInCustomer } from "@/lib/customer-session";
+import { customerSession, customerAccessToken } from "@/lib/customer-session";
 import { CheckoutSummary, money, type CartEstimate, type CheckoutQuote } from "./CheckoutDetails";
 
 const steps = ["Address", "Delivery", "Payment", "Review"];
@@ -108,8 +109,7 @@ export function CheckoutForm() {
     {status === "loading" ? <p role="status">Checking sign-in&hellip;</p> : status === "error" ?
       <p role="alert">Customer sign-in is unavailable. Refresh to try again.</p> : <>
         <h2>Sign in to check out</h2>
-        <p>{status === "denied" ? "This account is not registered with this store." : "Use your customer account for this store to continue."}</p>
-        <button className="button button-primary" onClick={() => void signInCustomer("/checkout").catch(() => setStatus("error"))}>{status === "denied" ? "Use another account" : "Sign in to check out"}</button>
+        <EmailAccess path="/checkout" denied={status === "denied"} onJoined={() => window.location.reload()}/>
       </>}
   </section>;
 

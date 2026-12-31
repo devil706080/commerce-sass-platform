@@ -47,11 +47,7 @@ class OrderRepository:
                     "UPDATE {schema}.orders SET status='CONFIRMED' WHERE id=%s "
                     "RETURNING id,status,snapshot,cash_collected_at", (order_id,),
                 ).fetchone()
-                self.execute(
-                    "INSERT INTO {schema}.outbox (order_id,event_type,payload) VALUES (%s,%s,%s)",
-                    (order_id, "order.confirmed.v1",
-                     Jsonb({"order_id": str(order_id), "tenant_id": tenant_id})),
-                )
+                self.emit(order_id, "order.confirmed.v1", tenant_id=str(tenant_id))
             return row
 
     def begin_cancel(self, order_id, customer, actor, reason):
@@ -87,10 +83,14 @@ class OrderRepository:
             "WHERE id=%s AND status='CANCEL_PENDING'", (order_id,),
         ).rowcount
         if changed:
-            self.execute(
-                "INSERT INTO {schema}.outbox(order_id,event_type,payload) VALUES (%s,'order.cancelled.v1',%s)",
-                (order_id, Jsonb({"order_id": str(order_id), "tenant_id": tenant})),
-            )
+            self.emit(order_id, "order.cancelled.v1", tenant_id=str(tenant))
+
+    def emit(self, order_id, event_type, occurrence="", **metadata):
+        self.execute(
+            "INSERT INTO {schema}.outbox(order_id,event_type,occurrence,payload,created_at,notification_due) "
+            "VALUES (%s,%s,%s,%s,clock_timestamp(),clock_timestamp())",
+            (order_id, event_type, occurrence, Jsonb({"order_id": str(order_id), **metadata})),
+        )
 
     def with_requests(self, rows):
         if not rows:
@@ -135,16 +135,35 @@ class OrderRepository:
             by_id[item.pop("order_id")]["requests"].append(item)
         return rows
 
-    def list_orders(self, cursor: UUID | None, limit: int, start=None, end=None, status=None) -> list[dict]:
+    def notification_products(self, event_ids, subject):
+        # Read names at purchase time. Return and refund events refer to one line only.
+        rows = self.execute("""
+            SELECT e.id, o.snapshot->'lines' AS lines,
+                CASE WHEN e.event_type LIKE 'refund.%%' THEN f.sku
+                     WHEN e.event_type LIKE 'return.%%' OR e.event_type LIKE 'replacement.%%'
+                     THEN e.occurrence END AS sku
+            FROM {schema}.outbox e JOIN {schema}.orders o ON o.id=e.order_id
+            LEFT JOIN {schema}.cod_refunds f ON f.order_id=e.order_id AND f.id::text=e.occurrence
+            WHERE e.id=ANY(%s) AND (%s::text IS NULL OR o.snapshot->>'customer_subject'=%s)
+        """, (event_ids, subject, subject)).fetchall()
+        result = {}
+        for row in rows:
+            names = [line["name"] for line in row["lines"] or []
+                     if line.get("name") and (not row["sku"] or line["sku"] == row["sku"])]
+            if names:
+                result[row["id"]] = {"name": names[0], "more": len(names) - 1}
+        return result
+
+    def list_orders(self, cursor: UUID | None, limit: int, start=None, end=None, status=None, order_id=None) -> list[dict]:
         return self.with_requests(self.execute(
             "SELECT id,created_at,status,snapshot,delivery_attempt,cash_collected_at,cancellation_reason,cancellation_actor,cancelled_at "
             "FROM {schema}.orders WHERE (%s::uuid IS NULL OR (created_at,id) < "
             "(SELECT created_at,id FROM {schema}.orders WHERE id=%s)) "
             "AND (%s::timestamptz IS NULL OR created_at >= %s) "
             "AND (%s::timestamptz IS NULL OR created_at < %s) "
-            "AND (%s::text IS NULL OR status = %s) "
+            "AND (%s::text IS NULL OR status = %s) AND (%s::uuid IS NULL OR id=%s) "
             "ORDER BY created_at DESC,id DESC LIMIT %s",
-            (cursor, cursor, start, start, end, end, status, status, limit),
+            (cursor, cursor, start, start, end, end, status, status, order_id, order_id, limit),
         ).fetchall())
 
     def fulfil(self, order_id: UUID, target: OrderStatus | None, attempt: int = 1) -> dict | None:
@@ -173,8 +192,7 @@ class OrderRepository:
                 return row
             if next_fulfilment_status(row["status"]) != target:
                 raise PurchaseConflict("Invalid fulfilment transition")
-                self.queue_refunds(order_id)
-                return collected
+            self.emit(order_id, f"order.{target.value.lower()}.v1")
             if target == OrderStatus.DELIVERED and method == "COD":
                 return self.execute(
                     "UPDATE {schema}.orders SET status='DELIVERED',delivered_at=now(),return_deadlines=("
@@ -250,6 +268,8 @@ class OrderRepository:
         ).fetchone()
         if not inserted:
             raise PurchaseConflict("A request or feedback has already been submitted")
+        if request["kind"] in {"return", "replacement"}:
+            self.emit(order_id, f"{request['kind']}.requested.v1", request["sku"])
         return True
 
     def delivery_limit(self, maximum=None):
@@ -280,6 +300,9 @@ class OrderRepository:
             "UPDATE {schema}.orders SET status=%s,delivery_attempt=%s WHERE id=%s",
             (status, change.attempt + int(change.action == "RETRY"), order_id),
         )
+
+        if change.action != "INSPECT":
+            self.emit(order_id, f"order.{status.value.lower()}.v1", str(change.attempt))
 
     def lock_return(self, order_id, sku):
         order = self.execute(
@@ -317,10 +340,7 @@ class OrderRepository:
             "INSERT INTO {schema}.orders(quote_id,status,snapshot) "
             "VALUES(gen_random_uuid(),'CONFIRMED',%s) RETURNING id", (Jsonb(replacement),),
         ).fetchone()["id"]
-        self.execute(
-            "INSERT INTO {schema}.outbox(order_id,event_type,payload) VALUES (%s,'order.replacement.v1',%s)",
-            (child, Jsonb({"tenant_id": str(tenant), "order_id": str(child), "original_id": str(order_id)})),
-        )
+        self.emit(child, "order.replacement.v1", tenant_id=str(tenant), original_id=str(order_id))
         return child
 
     def record_return(self, order_id, kind, change, staff_id, replacement_id=None):
@@ -330,15 +350,20 @@ class OrderRepository:
             (order_id, change.sku, kind, change.stage, change.disposition, change.reason, staff_id, replacement_id),
         )
 
+        # A completed replacement already emits the child order event.
+        if change.stage != "INSPECTED" and not (kind == "replacement" and replacement_id):
+            self.emit(order_id, f"{kind}.{change.stage.lower()}.v1", change.sku)
         if change.stage in {"COMPLETED", "REFUND_REQUESTED"}:
             self.queue_refunds(order_id)
 
     def queue_refunds(self, order_id):
-        self.execute(
+        refunds = self.execute(
             "INSERT INTO {schema}.cod_refunds(order_id,sku,amount_minor,currency) "
             "SELECT * FROM {schema}.eligible_cod_refunds WHERE order_id=%s "
-            "ON CONFLICT (order_id,sku) DO NOTHING", (order_id,),
-        )
+            "ON CONFLICT (order_id,sku) DO NOTHING RETURNING id", (order_id,),
+        ).fetchall()
+        for refund in refunds:
+            self.emit(order_id, "refund.requested.v1", str(refund["id"]))
 
     def review_summaries(self, product_ids):
         return self.execute(

@@ -17,6 +17,10 @@ class Settings:
     db_host: str = "postgres"
     db_port: int = 5432
     schema_name: str = "identity"
+    notification_lookup_token: str = ""
+    storefront_client: str = ""
+    email_signup: bool = False
+    google_enabled: bool = False
     oidc_issuer: str = ""
     oidc_audience: str = "identity-api"
     oidc_jwks_url: str = ""
@@ -65,10 +69,31 @@ def load_settings() -> Settings:
         db_host=os.getenv("IDENTITY_DB_HOST", "postgres"),
         db_port=int(os.getenv("IDENTITY_DB_PORT", "5432")),
         schema_name=os.getenv("IDENTITY_SCHEMA", "identity"),
+        notification_lookup_token=os.getenv("NOTIFICATIONS_LOOKUP_TOKEN",""),
+        storefront_client=os.getenv("KEYCLOAK_STOREFRONT_CLIENT_ID", ""),
+        email_signup=os.getenv("EMAIL_SIGNUP_ENABLED") == "true",
+        google_enabled=os.getenv("GOOGLE_SIGN_IN_ENABLED") == "true",
         oidc_issuer=os.environ["IDENTITY_OIDC_ISSUER"],
         oidc_audience=os.getenv("IDENTITY_OIDC_AUDIENCE", "identity-api"),
         oidc_jwks_url=os.environ["IDENTITY_OIDC_JWKS_URL"],
         cors_origins=tuple(origin.rstrip("/") for origin in cors_origins_value),
         tenant_context_signing_secret=os.getenv("TENANT_CONTEXT_SIGNING_SECRET", ""),
         provisioned_secrets_dir=Path(os.getenv("PROVISIONED_SECRETS_DIR", "/var/lib/platform-secrets")),
+    )
+
+
+@dataclass(frozen=True, repr=False)
+class DiscoverySettings:
+    redis_host: str
+    redis_port: int
+    redis_password: str
+    redis_tls: bool
+    lookups_per_minute: int
+
+
+def discovery_settings() -> DiscoverySettings:
+    return DiscoverySettings(
+        os.environ["REDIS_HOST"], int(os.getenv("REDIS_PORT", "6379")),
+        os.environ["REDIS_PASSWORD"], os.getenv("REDIS_TLS", "true") != "false",
+        int(os.getenv("SIGN_IN_LOOKUPS_PER_MINUTE", "120")),
     )

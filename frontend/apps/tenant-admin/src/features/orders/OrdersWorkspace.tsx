@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { OrderProgress } from "@commerce-saas/ui/OrderProgress";
+import { useOrderUpdates } from "@commerce-saas/ui/useOrderUpdates";
+import { useEffect, useRef, useState } from "react";
 import { getAccessToken } from "@/lib/keycloak";
 
 import { cancellation, type Cancellation } from "../../../../../packages/ui/cancellation";
@@ -32,12 +34,6 @@ type Order = Cancellation & {
 };
 type Buyer = { subject: string; display_name?: string | null; email: string };
 type Page = { max_attempts: number; items: Order[]; next_cursor: string | null };
-const next = {
-  CONFIRMED: ["PACKED", "Mark packed"],
-  PACKED: ["OUT_FOR_DELIVERY", "Mark out for delivery"],
-  OUT_FOR_DELIVERY: ["DELIVERED", "Mark delivered"],
-} as const;
-
 const pageSize = 10;
 const statuses: Record<string, string> = {
   ...deliveryStatuses,
@@ -48,7 +44,7 @@ const statuses: Record<string, string> = {
 const formatDate = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
 const formatTime = new Intl.DateTimeFormat(undefined, {hour:"numeric", minute:"2-digit"});
 
-export function OrdersWorkspace() {
+export function OrdersWorkspace({ orderId, onBack }: { orderId: string; onBack: () => void }) {
   const [cancelling, setCancelling] = useState("");
   const [failed, setFailed] = useState("");
   const [page, setPage] = useState<Page>();
@@ -56,26 +52,36 @@ export function OrdersWorkspace() {
   const [buyers, setBuyers] = useState(new Map<string, Buyer>());
   const [filters, setFilters] = useState("");
   const [cursors, setCursors] = useState([""]);
-  const [expanded, setExpanded] = useState("");
+  const [expanded, setExpanded] = useState(orderId);
   const currentCursor = cursors[cursors.length - 1];
   const [busy, setBusy] = useState(false);
 
-  async function load(cursor = currentCursor, query = filters, history = cursors) {
-    setBusy(true);
-    setError("");
+  const version = useRef(0);
+  useOrderUpdates(() => {
+    if (page && !busy && !cancelling) void load(currentCursor, filters, cursors, true);
+  });
+
+  async function load(cursor = currentCursor, query = filters, history = cursors, silent = false) {
+    const current = ++version.current;
+    if (!silent) {
+      setBusy(true);
+      setError("");
+    }
     try {
       const params = new URLSearchParams(query);
       params.set("limit", String(pageSize));
+      if (orderId) params.set("order_id", orderId);
       if (cursor) params.set("cursor", cursor);
       const data = await request<Page>("?" + params);
-      setBuyers(new Map());
+      if (current !== version.current) return;
+      if (!silent) setBuyers(new Map());
       setPage(data);
       setFilters(query);
       setCursors(history);
       if (query !== filters || cursor !== currentCursor) setExpanded("");
     }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to load orders."); }
-    finally { setBusy(false); }
+    catch (cause) { if (!silent && current === version.current) setError(cause instanceof Error ? cause.message : "Unable to load orders."); }
+    finally { if (!silent) setBusy(false); }
   }
   useEffect(() => { void load(); }, []);
 
@@ -99,6 +105,7 @@ export function OrdersWorkspace() {
   }, [page]);
 
   async function submit(path: string, body: object) {
+    version.current++;
     setBusy(true);
     setError("");
     try {
@@ -116,11 +123,12 @@ export function OrdersWorkspace() {
   const disabled = busy || !!cancelling;
   const start = (cursors.length - 1) * pageSize;
   return <section className={styles.workspace} aria-busy={disabled}>
+    {orderId ? <button className="table-action" onClick={onBack} disabled={disabled}>&larr; All orders</button> :
     <OrderFilters statuses={statuses} disabled={disabled} onError={setError}
-      onApply={query => void load("", query, [""])}/>
+      onApply={query => void load("", query, [""])}/>}
     <div className={styles.toolbar}>
       <strong aria-live="polite">{page?.items.length ? `Orders ${start+1} - ${start+page.items.length}` : "Orders"}</strong>
-      <span>Newest first</span>
+      {!orderId && <span>Newest first</span>}
       {page && <details className={styles.policy}>
         <summary>Delivery attempts &middot; {page.max_attempts}</summary>
         <form onSubmit={event => {
@@ -136,16 +144,15 @@ export function OrdersWorkspace() {
           <button disabled={disabled}>Save limit</button>
         </form>
       </details>}
-      <button type="button" disabled={disabled} onClick={() => void load()}>Refresh orders</button>
+      {error && <button type="button" disabled={disabled} onClick={() => void load()}>Retry</button>}
     </div>
     {error && <p role="alert">{error}</p>}
     {!page && busy && <p role="status">Loading orders...</p>}
-    {page?.items.length === 0 && <p>No orders found. Try another date range or clear the filters.</p>}
+    {page?.items.length === 0 && <p>{orderId ? "This order is unavailable." : "No orders found. Try another date range or clear the filters."}</p>}
     <div className={styles.list}>
     <div className={styles.head}><span>Order / Date</span><span>Customer</span><span>Items</span><span>Status</span><span>Total</span></div>
     {page?.items.map(order => {
       const { eligible, pending, notice } = cancellation(order);
-      const transition = next[order.status as keyof typeof next];
       const cod = order.snapshot.payment_method === "COD";
       const address = order.snapshot.delivery_address;
       const placed = new Date(order.created_at);
@@ -175,6 +182,9 @@ export function OrdersWorkspace() {
           <span aria-hidden="true" className={styles.chevron}/>
         </button>
         {open && <div className={styles.detail}>
+        <OrderProgress status={order.status} disabled={disabled}
+          onAdvance={cod || order.snapshot.payment_method === "REPLACEMENT"
+            ? status => update(order, status) : undefined}/>
         <small>Order ID &middot; {order.id}</small>
         {buyer && <p>Ordered by <strong>{buyer.display_name || buyer.email}</strong>
           {buyer.display_name && <> &middot; {buyer.email}</>}</p>}
@@ -189,8 +199,6 @@ export function OrdersWorkspace() {
         </section>}
         <ul>{lines.map(line => <li key={line.sku}>{line.name} &times; {line.quantity}
           <span>{money(line.unit_price_minor * line.quantity)}</span></li>)}</ul>
-        {(cod || order.snapshot.payment_method === "REPLACEMENT") && transition && <button type="button" className="table-action" disabled={busy || !!cancelling}
-          onClick={() => void update(order, transition[0])}>{transition[1]}</button>}
         <DeliveryActions status={order.status} attempt={order.delivery_attempt} maximum={page.max_attempts}
           lines={lines} history={order.delivery_history} disabled={disabled}
           submit={body => submit(`/${order.id}/delivery`, body)}/>
@@ -204,6 +212,7 @@ export function OrdersWorkspace() {
             event.preventDefault();
             const reason = pending ? order.cancellation_reason : new FormData(event.currentTarget).get("reason");
             if (!reason || cancelling) return;
+            version.current++;
             setCancelling(order.id);
             setFailed("");
             try {

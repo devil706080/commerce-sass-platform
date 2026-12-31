@@ -107,3 +107,7 @@ delivery coverage. If the service is unavailable, enter the details manually.
 No lookup results are persisted. The per-instance limits are 30 calls per
 customer per minute and 32 concurrent provider requests. Apply shared traffic
 limits at ingress when running multiple replicas.
+
+## Delivery progress
+
+The shared OrderProgress component displays the latest order status. The tracker is read-only. Failed deliveries, cancellations and shipment returns keep their existing status views. The inbox signals changes without sharing order details. The page reads the current status through its existing orders API.

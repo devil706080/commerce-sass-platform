@@ -85,6 +85,17 @@ def confirm_checkout(checkout_id: UUID, config: Config, principal=Depends(access
         raise HTTPException(503, "Checkout confirmation is temporarily unavailable") from None
 
 
+@router.get("/api/v1/customer-orders/notification-products")
+def notification_products(config: Config, event_id: Annotated[list[UUID], Query(min_length=1, max_length=10)],
+                          principal=Depends(access)):
+    tenant, subject, token = principal
+    try:
+        with httpx.Client(timeout=5) as client:
+            return CommerceGateway(client, config, tenant, token).notification_products(subject, event_id)
+    except (httpx.HTTPError, CheckoutConflict):
+        raise HTTPException(503, "Order products unavailable") from None
+
+
 @router.get("/api/v1/customer-orders")
 def customer_orders(config: Config, order_id: UUID | None = None, cursor: UUID | None = None,
                     q: str = "", days: int = 0, unshipped: bool = False, principal=Depends(access)):

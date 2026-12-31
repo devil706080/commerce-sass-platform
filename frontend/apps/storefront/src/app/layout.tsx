@@ -7,6 +7,7 @@ import { brandStyle, resolveTenantBrand } from "@/lib/tenant";
 import type { CatalogueCategory } from "@/lib/types";
 import "./globals.css";
 import "../../../../packages/ui/pagination.css";
+import "../../../../packages/ui/notifications.css";
 import "../../../../packages/ui/cancellation.css";
 
 export const metadata: Metadata = {

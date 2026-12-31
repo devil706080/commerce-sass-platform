@@ -26,11 +26,15 @@ class OrderService:
         with connect(self.settings) as connection:
             return OrderRepository(connection, self.schema).confirm_cod(order_id, self.tenant)
 
-    def list_orders(self, cursor: UUID | None, limit: int, start=None, end=None, status=None) -> dict:
+    def notification_products(self, event_ids, subject):
+        with connect(self.settings) as connection:
+            return OrderRepository(connection, self.schema).notification_products(event_ids, subject)
+
+    def list_orders(self, cursor: UUID | None, limit: int, start=None, end=None, status=None, order_id=None) -> dict:
         with connect(self.settings) as connection:
             repo = OrderRepository(connection, self.schema)
             maximum = repo.delivery_limit()
-            rows = repo.list_orders(cursor, limit + 1, start, end, status)
+            rows = repo.list_orders(cursor, limit + 1, start, end, status, order_id)
         return {"items": rows[:limit], "next_cursor": rows[limit - 1]["id"] if len(rows) > limit else None,
                 "max_attempts": maximum}
 

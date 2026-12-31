@@ -11,7 +11,8 @@ import { InventoryWorkspace } from "@/features/inventory/InventoryWorkspace";
 import { RefundsWorkspace } from "@/features/orders/RefundsWorkspace";
 import { OrdersWorkspace } from "@/features/orders/OrdersWorkspace";
 import { useTenantBrand } from "@/features/tenant/TenantBrandProvider";
-import { getKeycloak } from "@/lib/keycloak";
+import { NotificationBell } from "@commerce-saas/ui/NotificationBell";
+import { getAccessToken, getKeycloak } from "@/lib/keycloak";
 
 type View = "dashboard" | "products" | "categories" | "inventory" | "customers" | "orders" | "refunds" | "prescriptions";
 const navigation: { id: View; label: string; icon: "chart" | "box" | "tag" | "money" | "grid" | "user" }[] = [
@@ -27,7 +28,12 @@ const navigation: { id: View; label: string; icon: "chart" | "box" | "tag" | "mo
 
 export function OperationsWorkspace() {
   const brand = useTenantBrand();
-  const [view, setView] = useState<View>("dashboard");
+  const [view, changeView] = useState<View>("dashboard");
+  const [selectedOrder, setSelectedOrder] = useState("");
+  function setView(next: View) {
+    setSelectedOrder("");
+    changeView(next);
+  }
   const [canReview, setCanReview] = useState(false);
   useEffect(() => {
     let active = true;
@@ -35,7 +41,7 @@ export function OperationsWorkspace() {
       const allowed = await reviewRequest().then(r => r.ok).catch(() => false);
       if (!active) return;
       setCanReview(allowed);
-      if (!allowed) setView(current => current === "prescriptions" ? "dashboard" : current);
+      if (!allowed) changeView(current => current === "prescriptions" ? "dashboard" : current);
     }
     void check();
     window.addEventListener("focus", check);
@@ -59,7 +65,15 @@ export function OperationsWorkspace() {
       <div className="sidebar-footer"><span><Icon name="user" /> Authorised tenant staff</span><button onClick={() => void getKeycloak().logout({ redirectUri: window.location.origin })} type="button"><Icon name="logout" /> Sign out</button></div>
     </aside>
     <main className="admin-main">
-      <header className="admin-header"><div><p className="eyebrow">TENANT OPERATIONS</p><h1>{titles[view][0]}</h1><p>{titles[view][1]}</p></div></header>
+      <header className="admin-header"><div><p className="eyebrow">TENANT OPERATIONS</p><h1>{titles[view][0]}</h1><p>{titles[view][1]}</p></div>
+        <NotificationBell endpoint="/api/tenant/notifications/api/v1/inbox/tenant_admin" accessToken={getAccessToken}
+          productsEndpoint="/api/tenant/orders/api/v1/admin/orders/notification-products"
+          onOrder={id => {
+            setSelectedOrder(id);
+            changeView("orders");
+            window.scrollTo(0, 0);
+          }}/>
+      </header>
       {view === "dashboard" && <DashboardWorkspace onNavigate={setView} />}
       {view === "products" && <ProductsWorkspace onOpenInventory={() => setView("inventory")} />}
       {view === "categories" && <CategoriesWorkspace />}
@@ -67,7 +81,7 @@ export function OperationsWorkspace() {
       {view === "prescriptions" && canReview && <PrescriptionQueue />}
       {view === "customers" && <CustomersWorkspace />}
       {view === "refunds" && <RefundsWorkspace />}
-      {view === "orders" && <OrdersWorkspace />}
+      {view === "orders" && <OrdersWorkspace key={selectedOrder} orderId={selectedOrder} onBack={() => setView("orders")} />}
     </main>
   </div>;
 }

@@ -48,5 +48,7 @@ def require_identity(
         subject=subject,
         email=email.strip().casefold(),
         display_name=claims.get("name") if isinstance(claims.get("name"), str) else None,
+        client_id=claims.get("azp"),
+        provider=claims.get("identity_provider"),
         realm_roles=tuple(str(role) for role in roles if isinstance(role, str)),
     )

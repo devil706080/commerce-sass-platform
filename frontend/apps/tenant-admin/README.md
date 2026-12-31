@@ -90,3 +90,7 @@ verify saved images before retrying. A creation upload failure leaves a draft.
 ## Prescription submissions
 
 Prescriptions lists pending submissions for active TENANT_ADMIN members only. Reviewers can preview one pending image and record a final approval or rejection. Refresh to see incoming submissions. Requires Media 003, private routes and signed tenant clearance. Disabled by default. Decisions do not authorize checkout.
+
+## Delivery progress
+
+The shared OrderProgress component displays the latest order status. Only the next valid COD or replacement step is actionable. The existing fulfilment endpoint validates the transition. The inbox signals changes without sharing order details. The page reads the current status through its existing orders API.

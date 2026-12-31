@@ -1,0 +1,68 @@
+.track {
+  --accent: var(--brand, var(--primary, #056daf));
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+  align-items: center;
+  padding: 0;
+  margin: 1rem 0 1.25rem;
+  list-style: none;
+  container-type: inline-size;
+}
+.track .step {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: .6rem;
+  padding: 0;
+  border: 0;
+  color: #8798ab;
+}
+.step > span, .track .advance {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  min-height: 42px;
+  padding: .5rem .85rem;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  font-family: inherit;
+  font-size: .875rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+}
+.step > span > span {
+  display: grid;
+  place-items: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 50%;
+  font-size: .76rem;
+  background: white;
+}
+.step .done { color: #09684a; background: #e5f8ef; border-color: #b9e7d3; }
+.step .done > span { color: white; background: #12805c; }
+.step .active, .track .advance {
+  --ink: color-mix(in srgb, var(--accent) 75%, #081b32);
+  color: white;
+  background: var(--ink);
+}
+.step .active > span { color: var(--ink); }
+.step .future { color: #56657a; background: #f5f7fa; border-color: #dfe5ec; }
+.track .advance {
+  cursor: pointer;
+  color: var(--ink);
+  background: white;
+  border-color: currentColor;
+  min-height: 44px;
+}
+.track .advance:hover { background: color-mix(in srgb, var(--accent) 8%, white); }
+.track .advance:disabled { cursor: wait; opacity: .6; }
+@container (max-width: 760px) {
+  .track .step { flex-direction: column; width: 100%; gap: .2rem; }
+  .step > svg { transform: rotate(90deg); }
+  .step > span, .track .advance { width: 100%; }
+}

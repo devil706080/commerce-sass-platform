@@ -79,13 +79,27 @@ def list_staff(
 customer_router = APIRouter(prefix="/api/v1/customers", dependencies=[Depends(require_storefront_tenant)])
 
 
+@customer_router.post("/me")
+def register_customer(request: Request, identity: IdentityDep):
+    settings = request.state.tenant_settings
+    allowed = ((settings.google_enabled and identity.provider == "google")
+               or (settings.email_signup and identity.provider is None))
+    if (not allowed or not settings.storefront_client or identity.client_id != settings.storefront_client
+            or "customer" not in identity.realm_roles or not identity.email or len(identity.email) > 320
+            or {"tenant-admin", "tenant-staff", "platform-operator"}.intersection(identity.realm_roles)):
+        raise HTTPException(403, "Verified storefront customer sign-in required")
+    IdentityRepository(settings).register_customer(identity)
+    return customer_me(request, identity)
+
+
 @customer_router.get("/me")
 def customer_me(request: Request, identity: IdentityDep):
     repository = IdentityRepository(request.state.tenant_settings)
     membership = repository.customer_membership(identity.issuer, identity.subject)
     if "customer" not in identity.realm_roles or not membership or membership["status"] != "ACTIVE":
         raise HTTPException(403, "This account is not registered with this store")
-    return {"tenant_id": request.state.tenant_settings.tenant_id, "subject": identity.subject}
+    return {"tenant_id": request.state.tenant_settings.tenant_id, "subject": identity.subject,
+            "customer_id": membership["customer_id"]}
 
 
 def require_customer_manager(identity: IdentityDep, application: Annotated[IdentityService, Depends(service)]):

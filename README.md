@@ -7,7 +7,7 @@ A generic white-label, multi-tenant commerce SaaS platform. Lifemac Pharma is te
 1. Read `AGENTS.md`.
 2. Read `docs/product/PRD.md`.
 3. Read `docs/architecture/PHASE_0_1_DELIVERY_BLUEPRINT.md` (or the split Phase 0/Phase 1 docs).
-4. If the extracted folder has no `.git` directory, run `git init` once. Then complete the **Phase 1A local developer foundation** using `docs/runbooks/LOCAL_SETUP.md`. This starts only PostgreSQL, Redis and Mailpit.
+4. If the extracted folder has no `.git` directory, run `git init` once. Then complete the **Phase 1A local developer foundation** using `docs/runbooks/LOCAL_SETUP.md`. This starts only PostgreSQL and Redis.
 5. Ask Codex to run `docs/agent-prompts/PHASE_1A_LOCAL_FOUNDATION.md` as a verification-only task.
 6. After you review the real results and approve, use `docs/agent-prompts/PHASE_1B_PLATFORM_CONTROL_PLANE.md` to implement only the Platform Control Plane.
 
@@ -26,7 +26,7 @@ scripts/                  # Repository-local developer helpers
 
 ## Local environment scope
 
-Default Compose services: PostgreSQL 18.7, Redis 8.10.3 and Mailpit 1.33.1. RabbitMQ 4.4.0 is optional under the `messaging` profile. Kafka is deferred until a specific event-streaming use case is approved. No application microservice, frontend, public ingress, cloud resource or AI workload is started by the default local setup.
+Default Compose services: PostgreSQL 18.7 and Redis 8.10.3. RabbitMQ 4.4.0 is optional under the `messaging` profile. Kafka is deferred until a specific event-streaming use case is approved. No application microservice, frontend, public ingress, cloud resource or AI workload is started by the default local setup.
 
 ## Key architecture rules
 
@@ -43,9 +43,9 @@ Default Compose services: PostgreSQL 18.7, Redis 8.10.3 and Mailpit 1.33.1. Rabb
 ```powershell
 python .\scripts\bootstrap_local.py
 git check-ignore .env
-docker compose --env-file -f .\infra\local\compose.yaml config --quiet
-docker compose --env-file -f .\infra\local\compose.yaml up -d postgres redis mailpit
-docker compose --env-file -f .\infra\local\compose.yaml ps
+docker compose --env-file .env -f .\infra\local\compose.yaml config --quiet
+docker compose --env-file .env -f .\infra\local\compose.yaml up -d postgres redis
+docker compose --env-file .env -f .\infra\local\compose.yaml ps
 ```
 
 Read the runbook before running commands. Do not run `docker compose down -v` unless you intentionally want to delete all local database/cache data.
@@ -92,7 +92,7 @@ Online payment, reviews, wishlist, and advanced analytics are outside the seven-
 | 1 | Pharmacy catalogue | Manufacturer, composition, strength, dosage form, pack size, prescription requirements |
 | 2 | Advanced search | Suggestions, brand filters, medicine composition search |
 | 3 | Prescription management | Upload, pharmacist verification, approval and rejection |
-| 4 | Customer accounts | Google login, mobile OTP, saved addresses, profile management |
+| 4 | Customer accounts | Tenant email lookup routes to Google, password sign-in or account creation without a sign-in code. Google redirect, saved addresses and profiles implemented. Google consent walkthrough and mobile OTP pending. |
 | 5 | Wishlist | Persistent favourites and move to cart |
 | 6 | Returns and cancellations | Admin approval, pickup, replacement, refund processing |
 | 7 | Payment service | Razorpay, UPI, cards, tenant-specific payment configuration |
@@ -125,7 +125,7 @@ Online payment, reviews, wishlist, and advanced analytics are outside the seven-
 | 7 | Payment service | Pending |
 | 8 | Shipping and delivery management | Pending |
 | 9 | Invoices and tax management | Pending |
-| 10 | Notifications | Pending |
+| 10 | Notifications | [Phases 4A through 4C](backend/services/notifications/README.md) installed locally. Tenant inbox, RabbitMQ recovery, customer and admin bells, unread counts, history and read actions. New order, delivery, return, replacement and COD refund events connected locally. Live purchase walkthrough pending. External delivery off. |
 | 11 | Promotions and coupons | Pending |
 | 12 | Tenant analytics | Pending |
 | 13 | SaaS subscriptions and billing | Pending |

@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@commerce-saas/ui": "workspace:*",
     "keycloak-js": "26.2.2",
     "next": "16.4.6",
     "react": "19.2.1",

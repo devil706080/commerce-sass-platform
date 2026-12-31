@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { customerIdentityContext } from "@/lib/tenant";
 
-export async function requireCustomer(request: NextRequest) {
+export async function requireCustomer(request: NextRequest, register = false) {
   const authorization = request.headers.get("authorization");
   const headers = { "Cache-Control": "private, no-store" };
   if (!authorization?.startsWith("Bearer ") || authorization.length > 8192) {
@@ -11,6 +11,7 @@ export async function requireCustomer(request: NextRequest) {
     const base = process.env.IDENTITY_API_INTERNAL_URL;
     if (!base) throw new Error("Identity unavailable");
     const response = await fetch(`${base}/api/v1/customers/me`, {
+      method: register ? "POST" : "GET",
       headers: { Authorization: authorization, "X-Tenant-Context": await customerIdentityContext() },
       cache: "no-store", redirect: "error", signal: AbortSignal.timeout(5000),
     });

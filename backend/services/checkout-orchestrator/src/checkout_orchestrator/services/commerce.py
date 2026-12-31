@@ -70,11 +70,18 @@ class CommerceGateway(PriceGateway):
         return response.json()["id"]
 
     def customer_orders(self, subject, order_id, cursor, q, days, unshipped):
+        params = {"order_id": order_id, "cursor": cursor, "q": q, "days": days, "unshipped": unshipped}
+        return self._read_orders(subject, "", {k: str(v) for k, v in params.items() if v})
+
+    def notification_products(self, subject, event_ids):
+        return self._read_orders(subject, "/notification-products", {"event_id": list(map(str, event_ids))})
+
+    def _read_orders(self, subject, path, params):
         base = str(self.config.orders_api_internal_url).rstrip("/")
-        response = self.client.get(f"{base}/_internal/customer-orders", headers={
+        response = self.client.get(f"{base}/_internal/customer-orders{path}", headers={
             "X-Tenant-Context": self.context("orders", "orders-api", "checkout"),
             "X-Orders-Checkout-Token": self.config.orders_checkout_token.get_secret_value(),
             "X-Customer-Subject": subject,
-        }, params={k: str(v) for k, v in {"order_id": order_id, "cursor": cursor, "q": q, "days": days, "unshipped": unshipped}.items() if v})
+        }, params=params)
         response.raise_for_status()
         return response.json()

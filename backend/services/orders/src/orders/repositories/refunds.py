@@ -43,3 +43,7 @@ class RefundRepository(OrderRepository):
             "VALUES (%s,%s,%s,%s,%s)",
             (refund_id, staff, change.stage, change.reason, change.reference),
         )
+        order = self.execute(
+            "SELECT order_id FROM {schema}.cod_refunds WHERE id=%s", (refund_id,),
+        ).fetchone()
+        self.emit(order["order_id"], f"refund.{change.stage.lower()}.v1", str(refund_id))

@@ -6,11 +6,15 @@ const services = {
   inventory: { key: "inventory_fixture", url: process.env.INVENTORY_API_INTERNAL_URL },
   media: { key: "media_fixture", url: process.env.MEDIA_API_INTERNAL_URL },
   pricing: { key: "pricing", url: process.env.PRICING_API_INTERNAL_URL },
+  notifications: { key: "notifications", url: process.env.NOTIFICATIONS_API_INTERNAL_URL },
   orders: { key: "orders", url: process.env.ORDERS_API_INTERNAL_URL },
 } as const;
 
 export async function tenantProxy(request: NextRequest, context: { params: Promise<{ service: string; path: string[] }> }) {
   const { service, path } = await context.params;
+  if (service === "notifications" && !/^api\/v1\/inbox\/tenant_admin(?:\/(?:unread|read|read-all))?$/.test(path.join("/"))) {
+    return Response.json({ detail: "Route unavailable" }, { status: 404 });
+  }
   if (service === "orders" && path.slice(0, 4).join("/") !== "api/v1/admin/orders") {
     return Response.json({ detail: "Route unavailable" }, { status: 404 });
   }
@@ -49,14 +53,18 @@ export async function tenantProxy(request: NextRequest, context: { params: Promi
     );
     if (!identityContextResponse.ok) return Response.json({ detail: "Tenant membership is unavailable" }, { status: 403 });
     const identityContext = await identityContextResponse.json() as { token: string };
-    if (service === "media" && path.slice(0, 4).join("/") === "api/v1/admin/prescriptions") {
+    if (service === "notifications") {
       headers.set("X-Identity-Context", identityContext.token);
+    } else {
+      if (service === "media" && path.slice(0, 4).join("/") === "api/v1/admin/prescriptions") {
+        headers.set("X-Identity-Context", identityContext.token);
+      }
+      const membership = await fetch(`${services.identity.url}/api/v1/me`, {
+        headers: { Authorization: authorization, "X-Tenant-Context": identityContext.token },
+        cache: "no-store",
+      });
+      if (!membership.ok) return Response.json({ detail: "Tenant membership is unavailable" }, { status: membership.status === 401 ? 401 : 403 });
     }
-    const membership = await fetch(`${services.identity.url}/api/v1/me`, {
-      headers: { Authorization: authorization, "X-Tenant-Context": identityContext.token },
-      cache: "no-store",
-    });
-    if (!membership.ok) return Response.json({ detail: "Tenant membership is unavailable" }, { status: membership.status === 401 ? 401 : 403 });
   }
   if (contentType) headers.set("content-type", contentType);
   if (idempotencyKey) headers.set("idempotency-key", idempotencyKey);

@@ -29,7 +29,6 @@
 
 - PostgreSQL 18.7; database-per-tenant-per-service; separate migrator/runtime roles; bounded tenant pool manager.
 - Redis 8.10.3 for cache, rate-limit counters and ephemeral state. It is never the source of truth.
-- Mailpit 1.33.1 for local email capture.
 - RabbitMQ 4.4.0 optional profile for retryable work queues when justified.
 - Apache Kafka 4.4.0 is deferred for event streaming/replay use cases, not basic task scheduling.
 - Docker Compose v2 for local dependencies only. Service images are built per service later.

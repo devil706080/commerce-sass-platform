@@ -1,5 +1,7 @@
 "use client";
 
+import { OrderProgress } from "@commerce-saas/ui/OrderProgress";
+import { useOrderUpdates } from "@commerce-saas/ui/useOrderUpdates";
 import { OrderItemRequest } from "./OrderItemRequest";
 import { ProductImage } from "./ProductImage";
 import Link from "next/link";
@@ -20,7 +22,6 @@ type Order = Cancellation & {
   }[] };
 };
 type Page = { items: Order[]; next_cursor: string | null };
-const stages = ["CONFIRMED", "PACKED", "OUT_FOR_DELIVERY", "DELIVERED"];
 const label = (status: string) => status.toLowerCase().replaceAll("_", " ");
 
 export function OrderHistory({ orderId, cursor, filters }: { filters: string; orderId?: string; cursor?: string }) {
@@ -30,6 +31,9 @@ export function OrderHistory({ orderId, cursor, filters }: { filters: string; or
   const [message, setMessage] = useState("Loading your orders...");
   const [guest, setGuest] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  useOrderUpdates(() => {
+    if (page && !guest && !cancelling) setAttempt(n => n + 1);
+  });
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
@@ -78,6 +82,7 @@ export function OrderHistory({ orderId, cursor, filters }: { filters: string; or
         <section><h3>Order summary</h3>{[["Items subtotal",snapshot.subtotal_minor],["Delivery",snapshot.delivery_minor],["Tax",snapshot.tax_minor],["Grand total",snapshot.total_minor]].map(([title,value])=><div className="purchase-amount" key={title}>{title}<b>{price(Number(value))}</b></div>)}</section>
       </div>}
       <div className="purchase-body"><h2>{pending ? "Cancellation pending" : deliveryStatuses[order.status] || label(order.status)}</h2>
+        <OrderProgress status={order.status}/>
         {!!order.delivery_history?.length && <details>
           <summary>Delivery history</summary>
           <ol>{order.delivery_history.map(event => <li key={event.action + event.attempt}>
@@ -118,8 +123,7 @@ export function OrderHistory({ orderId, cursor, filters }: { filters: string; or
             </div>)}
           </div>;
         })}
-        {orderId && stages.includes(order.status) && <ol className="checkout-steps" aria-label="Delivery progress">{stages.map(stage =>
-          <li key={stage} aria-current={stage === order.status ? "step" : undefined}>{label(stage)}</li>)}</ol>}
+
 
         {notice && <p role="status">{notice}</p>}
         {(eligible || pending) && <details className="order-cancel" key={order.status} open={pending || failed === order.id || undefined}>

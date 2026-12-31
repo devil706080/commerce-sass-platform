@@ -24,6 +24,8 @@ class AuthenticatedIdentity:
     email: str
     display_name: str | None
     realm_roles: tuple[str, ...]
+    client_id: str | None = None
+    provider: str | None = None
 
 
 @dataclass(frozen=True)

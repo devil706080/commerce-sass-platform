@@ -8,7 +8,11 @@ export async function GET(request: NextRequest) {
   const authorization = request.headers.get("authorization");
   if (!authorization?.startsWith("Bearer ")) return reply({ detail: "Sign in required" }, 401);
   try {
-    const url = new URL("/api/v1/customer-orders", process.env.CHECKOUT_API_INTERNAL_URL);
+    const events = request.nextUrl.searchParams.getAll("event_id");
+    if (events.length > 10) return reply({}, 400);
+    const path = events.length ? "/api/v1/customer-orders/notification-products" : "/api/v1/customer-orders";
+    const url = new URL(path, process.env.CHECKOUT_API_INTERNAL_URL);
+    for (const event of events) url.searchParams.append("event_id", event);
     for (const key of ["order_id", "cursor", "q", "days", "unshipped"]) {
       const value = request.nextUrl.searchParams.get(key);
       if (value) url.searchParams.set(key, value);

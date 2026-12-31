@@ -34,7 +34,8 @@ class CustomerMembershipTests(unittest.TestCase):
                 name = sql.Identifier(schema)
                 db.execute(sql.SQL("CREATE SCHEMA {}").format(name))
                 db.execute(sql.SQL("CREATE TABLE {}.identity_schema_migrations(version int PRIMARY KEY)").format(name))
-                db.execute(sql.SQL(migration).format(schema=name, runtime_role=sql.Identifier(db.info.user)))
+                for source in (migration, Path("/app/migrations/003_customer_profiles.sql").read_text()):
+                    db.execute(sql.SQL(source).format(schema=name, runtime_role=sql.Identifier(db.info.user)))
             db.execute("INSERT INTO lifemac_test.customer_memberships (issuer,subject,email) VALUES (%s,%s,%s)",
                        (issuer, subject, identity.email))
             Path(tmp, "test.json").write_text(json.dumps({"runtime_password": "test-only"}))
@@ -56,7 +57,7 @@ class CustomerMembershipTests(unittest.TestCase):
                         require_tenant_host(request, context)
                     else:
                         require_storefront_tenant(request, context)
-                        customer_me(request, identity)
+                        self.assertTrue(customer_me(request, identity)["customer_id"])
                     return 200
                 except HTTPException as error:
                     return error.status_code

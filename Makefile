@@ -9,13 +9,13 @@ local-config:
 	$(COMPOSE) config --quiet
 
 local-up:
-	$(COMPOSE) up -d postgres redis mailpit
+	$(COMPOSE) up -d postgres redis
 
 local-status:
 	$(COMPOSE) ps
 
 local-logs:
-	$(COMPOSE) logs -f postgres redis mailpit
+	$(COMPOSE) logs -f postgres redis
 
 local-down:
 	$(COMPOSE) down

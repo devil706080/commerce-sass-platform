@@ -64,13 +64,30 @@ def confirm_cod(order_id: UUID, access=Depends(authorize)):
     return order
 
 
+EventIds = Annotated[list[UUID], Query(min_length=1, max_length=10)]
+
+
+@router.get("/api/v1/admin/orders/notification-products")
+def staff_products(event_id: EventIds, access=Depends(authorize_staff)):
+    return OrderService(*access).notification_products(event_id, None)
+
+
+@router.get("/_internal/customer-orders/notification-products")
+def customer_products(
+    event_id: EventIds,
+    subject: Annotated[str, Header(alias="X-Customer-Subject", min_length=1, max_length=255)],
+    access=Depends(authorize),
+):
+    return OrderService(*access).notification_products(event_id, subject)
+
+
 @router.get("/api/v1/admin/orders", response_model=OrderPage)
 def list_orders(cursor: UUID | None = None, limit: int = Query(25, ge=1, le=50),
                 start: AwareDatetime | None = None, end: AwareDatetime | None = None,
-                status: OrderStatus | None = None, access=Depends(authorize_staff)):
+                status: OrderStatus | None = None, order_id: UUID | None = None, access=Depends(authorize_staff)):
     if start and end and start >= end:
         raise HTTPException(422, "Choose a valid date range")
-    return OrderService(*access).list_orders(cursor, limit, start, end, status)
+    return OrderService(*access).list_orders(cursor, limit, start, end, status, order_id)
 
 
 def fulfil_order(access, order_id: UUID, target: OrderStatus | None = None, attempt: int = 1):

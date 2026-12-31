@@ -1,6 +1,7 @@
 import Keycloak from "keycloak-js";
 import { customerMembership } from "./customer-membership";
 
+const intent = "storefront.signup.pending";
 const marker = "storefront.customer.session";
 let initialization: Promise<Keycloak> | undefined;
 
@@ -11,6 +12,8 @@ async function initialize() {
   if (!url || !realm || !clientId) throw new Error("Customer sign-in unavailable");
   const client = new Keycloak({ url, realm, clientId });
   const previous = sessionStorage.getItem(marker);
+  const signup = sessionStorage.getItem(intent);
+  sessionStorage.removeItem(intent);
   await client.init({
     pkceMethod: "S256", checkLoginIframe: false,
     ...(previous && { onLoad: "check-sso" as const }),
@@ -18,6 +21,11 @@ async function initialize() {
   if (previous && (!client.authenticated || previous !== sessionIdentity(client))) {
     sessionStorage.removeItem(marker);
     client.clearToken();
+  }
+  const provider = client.tokenParsed?.identity_provider;
+  if (client.authenticated && client.token &&
+      ((signup === "google" && provider === "google") || (signup === "register" && !provider))) {
+    await customerMembership(client.token, true);
   }
   return client;
 }
@@ -54,9 +62,30 @@ export async function customerAccessToken() {
   return client.token;
 }
 
-export async function signInCustomer(path: "/login" | "/checkout") {
+export async function signInCustomer(path: "/login" | "/checkout", method: "email" | "register" | "google" | "google-login", email?: string) {
   const client = await provider();
-  await client.login({ redirectUri: window.location.origin + path, prompt: "login" });
+  sessionStorage.removeItem(marker);
+  if (method === "email" || method === "google-login") sessionStorage.removeItem(intent);
+  else sessionStorage.setItem(intent, method);
+  const redirectUri = window.location.origin + path;
+  try {
+    await client.login({ redirectUri, prompt: "login",
+      loginHint: email,
+      ...((method === "google" || method === "google-login") && { idpHint: "google" }),
+      ...(method === "register" && { action: "register" }),
+    });
+  } catch (error) {
+    sessionStorage.removeItem(intent);
+    throw error;
+  }
+}
+
+export async function createStoreAccount() {
+  const client = await provider();
+  const identity = sessionIdentity(client);
+  if (!identity || !await customerMembership(await customerAccessToken(), true)) return false;
+  sessionStorage.setItem(marker, identity);
+  return true;
 }
 
 export async function signOutCustomer() {

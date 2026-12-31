@@ -16,7 +16,6 @@ This is the small local foundation needed before implementing the Platform Contr
 |---|---|---|---|
 | PostgreSQL | `postgres:18.7` | Control-plane DB now; separate tenant/service DBs later | `127.0.0.1:5432` |
 | Redis | `redis:8.10.3` | Cache/ephemeral state for future services | `127.0.0.1:6379` |
-| Mailpit | `ghcr.io/axllent/mailpit:v1.33.1` | Capture local email/OTP messages | SMTP `127.0.0.1:1025`, UI `http://127.0.0.1:8025` |
 
 RabbitMQ `4.4.0` is available under the optional `messaging` profile when a service actually needs background queues. Kafka is intentionally not included in the default local setup; introduce it only after a separate ADR justifies replayable event streaming. This avoids making every developer run a large event stack before it is needed.
 
@@ -54,7 +53,7 @@ git check-ignore .env infra/local/secrets/redis.conf
 docker compose -f .\infra\local\compose.yaml config --quiet
 
 # 5. Start only the required local dependencies
-docker compose -f .\infra\local\compose.yaml up -d postgres redis mailpit
+docker compose -f .\infra\local\compose.yaml up -d postgres redis
 
 # 6. Confirm health/state
 docker compose -f .\infra\local\compose.yaml ps
@@ -64,7 +63,6 @@ Expected local endpoints:
 
 - PostgreSQL: `localhost:5432`, database `platform_control`.
 - Redis: `localhost:6379` (password is in the ignored `.env`; do not paste it into chat).
-- Mailpit UI: `http://127.0.0.1:8025`; SMTP host from another container: `mailpit`, port `1025`; from host: `127.0.0.1:1025`.
 
 ### Verify PostgreSQL roles
 
@@ -108,7 +106,7 @@ Management UI: `http://127.0.0.1:15672`. Credentials are in `.env`. Do not creat
 python3 scripts/bootstrap_local.py
 git check-ignore .env infra/local/secrets/redis.conf
 docker compose -f infra/local/compose.yaml config --quiet
-docker compose -f infra/local/compose.yaml up -d postgres redis mailpit
+docker compose -f infra/local/compose.yaml up -d postgres redis
 docker compose -f infra/local/compose.yaml ps
 ```
 
@@ -125,7 +123,7 @@ docker compose -f .\infra\local\compose.yaml logs -f postgres
 docker compose -f .\infra\local\compose.yaml down
 
 # Start again without rebuilding data
-docker compose -f .\infra\local\compose.yaml up -d postgres redis mailpit
+docker compose -f .\infra\local\compose.yaml up -d postgres redis
 
 # Remove containers AND all local database/cache/queue data (destructive)
 docker compose -f .\infra\local\compose.yaml down -v
@@ -156,7 +154,7 @@ In the first initialization script, `platform_control` ownership is transferred 
 - [ ] Docker Engine and Compose v2 installed and responding.
 - [ ] Local `.env` generated and Git-ignored.
 - [ ] `docker compose ... config --quiet` passes.
-- [ ] PostgreSQL, Redis and Mailpit start and remain healthy.
+- [ ] PostgreSQL and Redis start and remain healthy.
 - [ ] PostgreSQL roles are visible and have the intended distinct privileges.
 - [ ] PostgreSQL host port is bound to loopback, not `0.0.0.0`.
 - [ ] Mailpit UI loads locally and can receive a test message when an app is later configured.

@@ -235,10 +235,27 @@ class IdentityRepository:
                 return False
             return row["pending_email"] in {None, email.casefold()}
 
+    def notification_recipients(self, subjects: list[str]) -> dict:
+        with self.connection() as db:
+            customers = db.execute(
+                "SELECT subject, customer_id FROM customer_memberships "
+                "WHERE issuer=%s AND subject=ANY(%s) AND status='ACTIVE'",
+                (self.settings.oidc_issuer, subjects),
+            ).fetchall()
+            staff = db.execute(
+                "SELECT principal_id FROM staff_memberships WHERE status='ACTIVE' "
+                "AND role IN ('TENANT_ADMIN','TENANT_OWNER') ORDER BY principal_id"
+            ).fetchall()
+        return {
+            "tenant_id": self.settings.tenant_id,
+            "customers": {row["subject"]: row["customer_id"] for row in customers},
+            "staff": [row["principal_id"] for row in staff],
+        }
+
     def customer_membership(self, issuer: str, subject: str) -> dict | None:
         with self.connection() as connection:
             return connection.execute(
-                "SELECT subject, email, status FROM customer_memberships WHERE issuer=%s AND subject=%s",
+                "SELECT customer_id, subject, email, status FROM customer_memberships WHERE issuer=%s AND subject=%s",
                 (issuer, subject),
             ).fetchone()
 
@@ -256,6 +273,28 @@ class IdentityRepository:
                 "WHERE issuer=%s AND subject > %s ORDER BY subject LIMIT %s",
                 (issuer, after, limit),
             ).fetchall()
+
+    def sign_in_method(self, email: str) -> str:
+        with self.connection() as db:
+            rows = db.execute(
+                "SELECT sign_in_method, status FROM customer_memberships "
+                "WHERE issuer=%s AND lower(email)=%s LIMIT 2", (self.settings.oidc_issuer, email),
+            ).fetchall()
+        if not rows:
+            return "create"
+        if len(rows) != 1 or rows[0]["status"] != "ACTIVE":
+            return "unavailable"
+        return rows[0]["sign_in_method"]
+
+    def register_customer(self, identity: AuthenticatedIdentity) -> None:
+        # Only a staff decision can reactivate a revoked membership.
+        with self.connection() as db:
+            db.execute(
+                "INSERT INTO customer_memberships (issuer, subject, email, display_name, sign_in_method) "
+                "VALUES (%s,%s,%s,%s,%s) ON CONFLICT (issuer, subject) DO NOTHING",
+                (identity.issuer, identity.subject, identity.email, (identity.display_name or "")[:150] or None,
+                 "google" if identity.provider == "google" else "email"),
+            )
 
     def enroll_customer(self, issuer: str, subject: str, email: str) -> dict:
         with self.connection() as connection:

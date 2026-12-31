@@ -2,6 +2,7 @@ FROM node:26-alpine AS dependencies
 WORKDIR /workspace
 RUN npm install --global pnpm@12.19.0
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY packages/ui/package.json ./packages/ui/package.json
 COPY apps/tenant-admin/package.json ./apps/tenant-admin/package.json
 RUN pnpm install --frozen-lockfile --filter @commerce-saas/tenant-admin...
 FROM node:26-alpine AS build
@@ -15,6 +16,7 @@ ENV NEXT_PUBLIC_KEYCLOAK_CLIENT_ID=$NEXT_PUBLIC_KEYCLOAK_CLIENT_ID
 RUN npm install --global pnpm@12.19.0
 COPY --from=dependencies /workspace/node_modules ./node_modules
 COPY --from=dependencies /workspace/apps/tenant-admin/node_modules ./apps/tenant-admin/node_modules
+COPY --from=dependencies /workspace/packages/ui/node_modules ./packages/ui/node_modules
 COPY . .
 RUN pnpm --filter @commerce-saas/tenant-admin typecheck && pnpm --filter @commerce-saas/tenant-admin build
 FROM node:26-alpine AS runtime

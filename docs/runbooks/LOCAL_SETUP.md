@@ -14,11 +14,11 @@ If this folder came from a ZIP and is not yet a Git repository, run `git init` o
 python .\scripts\bootstrap_local.py
 git check-ignore .env infra/local/secrets/redis.conf
 docker compose -f .\infra\local\compose.yaml config --quiet
-docker compose -f .\infra\local\compose.yaml up -d postgres redis mailpit
+docker compose -f .\infra\local\compose.yaml up -d postgres redis
 docker compose -f .\infra\local\compose.yaml ps
 ```
 
-Open Mailpit at `http://127.0.0.1:8025`. PostgreSQL is `127.0.0.1:5432` and Redis is `127.0.0.1:6379`.
+PostgreSQL is `127.0.0.1:5432` and Redis is `127.0.0.1:6379`.
 
 ## Optional local operator console
 
@@ -39,8 +39,7 @@ No separate migration command is required for ordinary restarts after Alembic re
 2. `docker compose config` fails with a missing variable: run `python scripts/bootstrap_local.py` and confirm `.env` exists in repository root.
 3. Port is already allocated: change the corresponding host port in ignored `.env`, then recreate that service.
 4. PostgreSQL init role script did not rerun: init scripts execute only on an empty data volume; use a reviewed migration or deliberately reset disposable data with `docker compose ... down -v`.
-5. Mailpit is empty: configure the application SMTP host as `mailpit`, port `1025` from a container; from host use `127.0.0.1:1025`.
-6. Never fix a credential error by using `local_bootstrap_admin` in an application. Identify the intended runtime/migrator/worker/provisioner identity instead.
+5. Never fix a credential error by using `local_bootstrap_admin` in an application. Identify the intended runtime/migrator/worker/provisioner identity instead.
 
 ## Verification record
 

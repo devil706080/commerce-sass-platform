@@ -133,3 +133,41 @@ address into the order flow. Changes to saved addresses do not rewrite past orde
 Tenant admins and owners can resolve up to 50 customer subjects per order
 page via POST /api/v1/customers/lookup. The tenant database and staff issuer
 scope this lookup. The response contains only subject, display name and email.
+
+## Google customer sign-in
+
+Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_SIGN_IN_ENABLED=true
+in the ignored local environment. Only identity-config-sync receives the Google
+credentials. It configures the provider on startup. Recreate it on rotation.
+Register the exact Keycloak broker callback in the Google web client.
+Rebuild storefront when changing the public enablement flag.
+
+POST /api/v1/customers/me accepts enabled, verified Google or local email sessions issued for the
+storefront client with the customer role. The subject comes from the signed token.
+The signed storefront context selects the tenant database. First registration
+creates a customer profile without reviving revoked memberships or linking by
+email. GET remains read-only. The default Keycloak first broker login flow handles
+existing-account ownership checks. To disable the broker itself, disable the
+provider in Keycloak as well as switching off the application feature.
+
+## Storefront sign-in
+
+Local customer registration uses Google when enabled. Existing customers
+can still sign in with a password. Password self-registration is off by
+default. Enable EMAIL_SIGNUP_ENABLED only with working SMTP configured
+in Keycloak. This enables realm-wide registration and email verification.
+
+Apply Identity migration 004 per tenant before enabling email discovery.
+Existing memberships default to password sign-in. For existing Google links,
+reconcile the provider against the Keycloak issuer and subject in each tenant.
+Never link identities by email alone. The same-origin storefront
+submits the address under signed tenant context. Identity returns the sign-in
+method for active memberships or a creation prompt for unknown addresses.
+This deliberately reveals account presence and provider before authentication.
+Redis limits lookups per browser and store (SIGN_IN_LOOKUPS_PER_MINUTE).
+Apply per-source limits at the trusted ingress before public rollout. Browser
+cookies can be discarded. Discovery never creates a membership or session.
+
+Google-linked customers continue to Google. Password customers use the
+customer sign-in theme. New users can create an account with Google when
+enabled. Revoked memberships stay revoked.

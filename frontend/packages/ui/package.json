@@ -1,0 +1,7 @@
+{
+  "name": "@commerce-saas/ui",
+  "private": true,
+  "version": "0.1.0",
+  "peerDependencies": { "react": "19.2.1" },
+  "devDependencies": { "@types/react": "19.2.7", "react": "19.2.1" }
+}
