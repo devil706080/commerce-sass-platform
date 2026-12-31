@@ -264,10 +264,6 @@ h1, h2, h3 { font-family: var(--font-heading); font-weight: 600; letter-spacing:
 .guest-button { min-height: 47px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); font-size: .82rem; font-weight: 800; }
 .guest-button:hover { border-color: var(--brand); color: var(--brand); }
 .login-terms { margin: 20px 0 0; color: var(--muted); text-align: center; font-size: .65rem; }
-.auth-success { display: grid; justify-items: center; text-align: center; }
-.auth-success > span { width: 50px; height: 50px; display: grid; place-items: center; color: white; background: var(--accent); border-radius: 50%; font-size: 1.3rem; }
-.auth-success h2 { margin: 14px 0 4px; }
-.auth-success p { margin: 0 0 20px; color: var(--muted); font-size: .82rem; }
 .text-button { margin-top: 14px; border: 0; color: var(--brand); background: transparent; font-weight: 700; cursor: pointer; }
 
 .site-footer { padding-top: 36px; color: #eaf4fc; background: linear-gradient(115deg, color-mix(in srgb, var(--brand-dark) 52%, #051629), #081e32); }
